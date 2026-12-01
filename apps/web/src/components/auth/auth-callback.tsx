@@ -4,11 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { getSupabase } from "@/lib/auth/supabase";
+import { safeNextPath } from "@/lib/auth/redirect";
 import { ButtonLink } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/card";
 import { EmptyState, LoadingBlock } from "@/components/ui/states";
-
-const AFTER_SIGN_IN = "/onboarding";
 
 /** Exchanges the code for a session. Returns what went wrong, or null when signed in. */
 async function finishSignIn(): Promise<string | null> {
@@ -32,9 +31,13 @@ export function AuthCallback() {
     // Strict Mode runs effects twice, and a code can only be exchanged once.
     if (started.current) return;
     started.current = true;
-    void finishSignIn().then((failure) => {
+    void finishSignIn().catch(() => "Could not finish sign-in. Check your connection and try again.").then((failure) => {
       if (failure) setProblem(failure);
-      else router.replace(AFTER_SIGN_IN);
+      else {
+        const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
+        window.history.replaceState(null, "", "/auth/callback");
+        router.replace(next);
+      }
     });
   }, [router]);
 

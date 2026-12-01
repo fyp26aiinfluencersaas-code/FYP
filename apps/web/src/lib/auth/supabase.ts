@@ -38,5 +38,8 @@ export async function getAccessToken(): Promise<string | null> {
 }
 
 export function authCallbackUrl(): string {
-  return `${window.location.origin}/auth/callback`;
+  const url = new URL("/auth/callback", window.location.origin);
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (next) url.searchParams.set("next", next);
+  return url.toString();
 }

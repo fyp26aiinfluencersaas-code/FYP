@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints
 
@@ -39,3 +40,18 @@ class InstagramConnected(JobAccepted):
     """The account, plus the reel import job that connecting starts."""
 
     instagram: InstagramAccountOut
+
+
+class InstagramChoice(BaseModel):
+    id: str
+    username: str
+
+
+class InstagramSelection(BaseModel):
+    connection_id: UUID
+    accounts: list[InstagramChoice]
+
+
+class InstagramSelect(BaseModel):
+    connection_id: UUID
+    account_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]

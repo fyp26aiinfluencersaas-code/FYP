@@ -7,6 +7,7 @@ import { LoginPanel } from "./login-panel";
 const push = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/lib/config", () => ({ USE_MOCKS: true }));
 
 async function submit(email: string, password: string) {
   if (email) await userEvent.type(screen.getByLabelText("Email"), email);

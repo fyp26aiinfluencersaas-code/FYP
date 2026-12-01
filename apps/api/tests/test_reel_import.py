@@ -16,7 +16,7 @@ from app.workers.runner import TransientJobError, run_job
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tests.support import USER_A, USER_B, bearer
 
@@ -141,6 +141,64 @@ def test_import_saves_reels_metrics_and_comments(factory: async_sessionmaker[Asy
     assert first.avg_watch_time_s == 6.4  # Meta reports milliseconds
     assert first.posted_at is not None
     assert _count(factory, Comment) == 12
+
+
+def test_unified_import_uses_selected_account_id_and_facebook_host(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    job_id = asyncio.run(_setup(factory))
+
+    async def use_unified() -> None:
+        async with factory() as session:
+            await session.execute(
+                update(InstagramAccount).values(login_method="unified_login", token_expires_at=None)
+            )
+            await session.commit()
+
+    asyncio.run(use_unified())
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.url.host == "graph.facebook.com"
+        assert request.headers["Authorization"] == "Bearer long-token"
+        assert "access_token" not in request.url.params
+        if request.url.path == "/v27.0/1784/media":
+            return httpx.Response(200, json={"data": _media()})
+        # Reuse the legacy fixture's media/insights/comments bodies with a translated path.
+        translated = httpx.Request("GET", str(request.url).replace("/v27.0/", "/v26.0/"))
+        return instagram(translated)
+
+    job = _run(factory, job_id, handler)
+    assert job.status == JobStatus.DONE
+    assert len(requests) > 1
+    assert _count(factory, Reel) == 6
+
+
+def test_system_user_tokens_are_not_sent_to_legacy_refresh_endpoint(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    asyncio.run(_setup(factory))
+    now = datetime.now(UTC)
+
+    async def run() -> int:
+        async with factory() as session:
+            await session.execute(
+                update(InstagramAccount).values(
+                    login_method="unified_login",
+                    token_expires_at=now + timedelta(days=1),
+                    updated_at=now - timedelta(days=2),
+                )
+            )
+            await session.commit()
+
+            def unexpected(_: httpx.Request) -> httpx.Response:
+                pytest.fail("Unified Login must not use Instagram Login's refresh endpoint")
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(unexpected)) as http:
+                return await refresh_expiring_tokens(session, http, CIPHER, now)
+
+    assert asyncio.run(run()) == 0
 
 
 def test_a_reel_without_insights_keeps_null_metrics(factory: async_sessionmaker[AsyncSession]) -> None:
@@ -275,6 +333,7 @@ def test_tokens_close_to_expiry_are_refreshed(factory: async_sessionmaker[AsyncS
             async with httpx.AsyncClient(transport=route) as http:
                 refreshed = await refresh_expiring_tokens(session, http, CIPHER, now)
             await session.refresh(account)
+            assert account.token_expires_at is not None
             return refreshed, CIPHER.decrypt(account.encrypted_token), account.token_expires_at
 
     refreshed, token, expires_at = asyncio.run(scenario())

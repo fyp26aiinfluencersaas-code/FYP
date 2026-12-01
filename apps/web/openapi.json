@@ -709,6 +709,24 @@
         "title": "InstagramCallback",
         "type": "object"
       },
+      "InstagramChoice": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username"
+        ],
+        "title": "InstagramChoice",
+        "type": "object"
+      },
       "InstagramConnected": {
         "description": "The account, plus the reel import job that connecting starts.",
         "properties": {
@@ -726,6 +744,49 @@
           "instagram"
         ],
         "title": "InstagramConnected",
+        "type": "object"
+      },
+      "InstagramSelect": {
+        "properties": {
+          "account_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Account Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "account_id"
+        ],
+        "title": "InstagramSelect",
+        "type": "object"
+      },
+      "InstagramSelection": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/InstagramChoice"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "accounts"
+        ],
+        "title": "InstagramSelection",
         "type": "object"
       },
       "Item": {
@@ -2562,7 +2623,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InstagramConnected"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InstagramConnected"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InstagramSelection"
+                    }
+                  ],
+                  "title": "Response Finish Connect Api V1 Instagram Callback Post"
                 }
               }
             },
@@ -2638,6 +2707,52 @@
           }
         ],
         "summary": "Start Import",
+        "tags": [
+          "instagram"
+        ]
+      }
+    },
+    "/api/v1/instagram/select": {
+      "post": {
+        "operationId": "select_account_api_v1_instagram_select_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstagramSelect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstagramConnected"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Select Account",
         "tags": [
           "instagram"
         ]

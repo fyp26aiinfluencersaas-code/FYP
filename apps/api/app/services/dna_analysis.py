@@ -70,7 +70,7 @@ async def _download_own_reel(context: JobContext, http: httpx.AsyncClient, reel:
         token = _cipher(context).decrypt(account.encrypted_token)
     except DecryptionFailed as error:
         raise JobFailure("instagram_reconnect_needed") from error
-    url = await instagram.InstagramClient(http, token).media_url(reel.ig_media_id)
+    url = await instagram.InstagramClient(http, token, account.login_method).media_url(reel.ig_media_id)
     async with http.stream("GET", url, timeout=DOWNLOAD_TIMEOUT_S) as response:
         if response.is_error:
             raise TransientJobError("video_download_failed")

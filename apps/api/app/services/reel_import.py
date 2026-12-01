@@ -131,8 +131,10 @@ async def _import(context: JobContext, http: httpx.AsyncClient) -> ImportResult:
     account = await instagram_accounts.get_account(session, user_id)
     if account is None:
         raise JobFailure("instagram_not_connected")
-    client = instagram.InstagramClient(http, _token(context, account.encrypted_token))
-    media_list = await client.recent_reels(REELS_TO_IMPORT)
+    client = instagram.InstagramClient(http, _token(context, account.encrypted_token), account.login_method)
+    media_list = await client.recent_reels(
+        REELS_TO_IMPORT, account.ig_user_id if account.login_method == instagram.UNIFIED_LOGIN else None
+    )
     fetched_at = datetime.now(UTC)
     imported: list[Reel] = []
     comment_count = 0

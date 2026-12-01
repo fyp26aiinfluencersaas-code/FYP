@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.dna import DnaRecordRow
 from app.models.experiment import BanditBelief, Experiment, Variant, VariantInsight
-from app.models.instagram_account import InstagramAccount
+from app.models.instagram_account import InstagramAccount, InstagramConnection
 from app.models.job import Job
 from app.models.llm_call import LlmCall
 from app.models.reel import Comment, CommentTheme, Reel
@@ -31,6 +31,7 @@ USER_OWNED_MODELS: tuple[
     | type[DnaRecordRow]
     | type[Reel]
     | type[InstagramAccount]
+    | type[InstagramConnection]
     | type[Video]
     | type[Job],
     ...,
@@ -46,6 +47,7 @@ USER_OWNED_MODELS: tuple[
     DnaRecordRow,
     Reel,
     InstagramAccount,
+    InstagramConnection,
     Video,
     Job,
 )

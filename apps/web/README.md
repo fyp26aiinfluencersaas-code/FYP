@@ -13,6 +13,51 @@ pnpm lint && pnpm typecheck && pnpm build
 
 Mocks are on unless `NEXT_PUBLIC_USE_MOCKS=false`. See `.env.example`.
 
+## Supabase sign-in and onboarding
+
+The live app uses Supabase email/password or Google sign-in with PKCE. The API
+verifies each access token; it owns profile storage. New users are routed to
+onboarding until their profile is saved. Returning users go to the dashboard.
+Missing Supabase configuration blocks login rather than entering the prototype.
+
+1. Create a Supabase project and enable email/password under Authentication.
+2. Set the auth Site URL to `http://localhost:3000` and add
+   `http://localhost:3000/auth/callback` and
+   `http://localhost:3000/auth/callback?next=**` to allowed Redirect URLs. Use exact
+   production URLs when deploying. This app forwards a local `next` path during
+   OAuth and rejects external destinations.
+3. Use asymmetric JWT signing keys (ES256 or RS256). The backend intentionally
+   rejects legacy HS256 and anonymous-user tokens.
+4. Configure `apps/web/.env.local` (the existing variable also accepts a public
+   publishable key):
+
+   ```dotenv
+   NEXT_PUBLIC_USE_MOCKS=false
+   NEXT_PUBLIC_API_BASE_URL=
+   NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_PUBLIC_PUBLISHABLE_OR_ANON_KEY
+   ```
+
+5. Add `SUPABASE_URL=https://YOUR_PROJECT.supabase.co` to the root `.env`, preserving
+   the existing `DATABASE_URL` and `REDIS_URL`. Supabase Auth can be used with the
+   existing local PostgreSQL database; moving profile storage to hosted Supabase
+   is a separate configuration step. Never use a service-role/secret key in the
+   browser.
+6. For Google sign-in, create a Google OAuth web client, register the Supabase
+   callback shown by its Google provider settings in Google Cloud, and enter the
+   Google client ID and secret in Supabase. The Google secret stays in Supabase.
+7. Restart with `make dev` from the repository root. Open `/login`, enter an email
+   and password and click **Create account with this email**. With email confirmation
+   enabled, open the confirmation in the same browser that started signup (PKCE).
+8. Complete onboarding, save, and confirm the dashboard loads. Reload and sign
+   out/in: the saved profile should remain. In Supabase Authentication > Users,
+   confirm the account exists. Repeat with Google after its provider is configured.
+
+Email delivery and provider credentials are dashboard prerequisites, not mocked by
+the live app. Instagram connection uses a separate Meta Unified Login approval after Supabase
+sign-in. See `apps/api/README.md` for Meta settings, HTTPS testing, and account
+selection. Leaving the browser API URL empty uses the Next same-origin API proxy.
+
 ## Sign-in
 
 With mocks on, every sign-in button goes straight in. With `NEXT_PUBLIC_USE_MOCKS=false`, set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_API_BASE_URL` (for example `http://localhost:8000`).

@@ -74,28 +74,78 @@ Every LLM call goes through `app/services/llm.py`. `LlmClient.complete` checks t
 
 Errors: `LlmUnavailable` (timeouts, 429, 5xx) is worth retrying. `LlmRequestRejected` and `LlmBadResponse` are not. `LlmBudgetExceeded` stops all calls until the next month.
 
-## Instagram
+## Instagram: Unified Login
 
-Uses the Instagram API with Instagram Login (`app/services/instagram.py`, ported from `spikes/instagram/`).
+New connections use Instagram API with Unified Login, following Meta's
+[setup guide](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started)
+and Hashim's real-account spike. The backend exchanges one code on
+`graph.facebook.com/v27.0`, discovers the shared Instagram accounts and client
+business ID, and stores the selected account's token encrypted. No dashboard access
+token is copied into the product frontend.
 
-1. `GET /api/v1/instagram/connect` returns `authorize_url`. The web app sends the browser there.
-2. Instagram redirects to `INSTAGRAM_REDIRECT_URI`, the web app's `/connect/instagram` page, with `code` and `state`.
-3. That page calls `POST /api/v1/instagram/callback`. The API checks that `state` was signed for the same user within 10 minutes, swaps the code for a long-lived token, stores it encrypted, and starts the reel import job (`202`).
+Configure in the root `.env`:
 
-| Endpoint | What it does |
-|---|---|
-| `GET /instagram/connect` | Authorize URL with a signed, expiring state |
-| `POST /instagram/callback` | Connects the account and starts the import job |
-| `POST /instagram/import` | Starts another import job. 404 `instagram_not_connected` without an account |
-| `DELETE /instagram/account` | Disconnects and deletes the stored token. Safe to repeat |
-
-Tokens are encrypted with Fernet before they reach the database (`app/core/crypto.py`, rules.md 6.2). Set `TOKEN_ENCRYPTION_KEY` to a key from:
-
+```dotenv
+INSTAGRAM_APP_ID=<Meta app ID>
+INSTAGRAM_APP_SECRET=<Meta app secret, server only>
+INSTAGRAM_CONFIG_ID=<Facebook Login for Business configuration ID>
+INSTAGRAM_REDIRECT_URI=https://YOUR_WEB_HOST/connect/instagram
+TOKEN_ENCRYPTION_KEY=<stable Fernet key>
 ```
+
+Find App ID and App Secret under Meta App settings > Basic. Find the configuration
+under Use cases > Manage messaging & content on Instagram > Customize > API setup
+with Unified login. Register the exact HTTPS redirect URL in that configuration.
+Enable the permissions required for import, insights, comments and publishing.
+Development access requires the test account's accepted tester invitation.
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /api/v1/instagram/connect` | Creates expiring, single-use state and returns Meta's URL with `config_id` |
+| `POST /api/v1/instagram/callback` | Exchanges the code; one account connects immediately and starts import; multiple accounts return an opaque `connection_id` and public account choices |
+| `POST /api/v1/instagram/select` | Accepts `connection_id` and `account_id`; verifies ownership, expiry and membership before connecting and starting import |
+| `POST /api/v1/instagram/import` | Starts another import for the selected account |
+| `DELETE /api/v1/instagram/account` | Removes the token, pending connections and imported account data |
+
+Pending selection tokens stay encrypted in the database, expire after 10 minutes,
+and can only be selected once by the user who started the flow. Expired rows are
+removed on new connection starts and by the daily maintenance task. Account deletion
+also removes pending connections. Disconnect before switching to another Instagram
+account, so historical data cannot silently be mixed across accounts.
+
+Unified Login tokens may have no expiry. We store the expiry returned by Meta,
+client business ID, configuration ID and login method. The old Instagram Login
+refresh endpoint is only called for legacy connections. Expiring or revoked Unified
+Login tokens require reconnecting; automatic BISU token rotation is not implemented.
+Existing accounts retain their old API host until reconnected through Unified Login.
+
+Generate a token encryption key once if needed:
+
+```bash
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Changing the key makes stored tokens unreadable, and every creator has to reconnect. `DELETE /me` also removes the Instagram account and the user's jobs.
+Keep the key private and stable. Changing it makes stored connections unreadable.
+
+### Testing locally over HTTPS
+
+Meta requires HTTPS for the callback. Expose the web app through a trusted HTTPS
+host/tunnel and start the connection from that same host, so the Supabase session
+is available when Meta returns. Set `NEXT_PUBLIC_API_BASE_URL=` in
+`apps/web/.env.local`: Next proxies `/api/v1/*` to the backend (default
+`http://127.0.0.1:8000`, configurable with server-only `API_PROXY_TARGET`). This
+avoids mixed-content and CORS problems with one frontend tunnel.
+
+Add the tunnel hostname, without a scheme, to `DEV_ALLOWED_ORIGINS` for Next dev.
+Allow that host's `/auth/callback` (and the `?next=**` variant) in Supabase, sign in
+through that HTTPS host, and register its `/connect/instagram` URL in Meta. Restart
+API, worker and web after editing environment settings. For a deployed frontend,
+configure the proxy target to the deployed backend or set the browser API base URL
+and matching backend CORS origins explicitly.
+
+Run `uv run pytest apps/api/tests/test_instagram_connect.py apps/api/tests/test_reel_import.py`
+for mocked connection, selection, expiry, replay, import and legacy compatibility
+checks. Real OAuth still requires the team's Meta settings and account approval.
 
 ## Reel import
 
@@ -103,7 +153,7 @@ Changing the key makes stored tokens unreadable, and every creator has to reconn
 
 `GET /api/v1/reels?limit=&cursor=&source=` lists reels newest first. Pass `next_cursor` back as `cursor`. Metrics are `null` when Instagram has none yet.
 
-A daily `beat` task refreshes tokens that expire within 10 days. Disconnecting deletes imported reels and comments. Uploaded reference reels stay until the user deletes their account.
+A daily `beat` task refreshes legacy Instagram Login tokens that expire within 10 days; Unified Login connections use their own expiry and reconnect flow. Disconnecting deletes imported reels and comments. Uploaded reference reels stay until the user deletes their account.
 
 ## Reference reel upload
 

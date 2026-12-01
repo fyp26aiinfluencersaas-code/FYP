@@ -8,6 +8,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { authCallbackUrl, getSupabase } from "@/lib/auth/supabase";
+import { safeNextPath } from "@/lib/auth/redirect";
+import { USE_MOCKS } from "@/lib/config";
 
 import { APP_NAME } from "@/components/layout/nav-items";
 import { GoogleIcon } from "@/components/ui/brand-icons";
@@ -36,7 +38,7 @@ type Notice = { tone: "error" | "info"; text: string };
 /** Only same-site paths, so a crafted ?next= link can't send someone to another site. */
 function nextPath(): string {
   const next = new URLSearchParams(window.location.search).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : AFTER_SIGN_IN;
+  return safeNextPath(next);
 }
 
 function signInProblem(code: string | undefined): Notice {
@@ -60,6 +62,9 @@ export function LoginPanel() {
   const supabase = getSupabase();
   const [notice, setNotice] = useState<Notice | null>(null);
   const [offerSignUp, setOfferSignUp] = useState(false);
+  const [creatingAccount, setCreatingAccount] = useState(false);
+  const [oauthPending, setOauthPending] = useState(false);
+  const unavailable = !USE_MOCKS && !supabase;
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
@@ -67,35 +72,56 @@ export function LoginPanel() {
 
   // Without Supabase (the prototype) every button goes straight in.
   async function continueWithGoogle() {
-    if (!supabase) return router.push(AFTER_SIGN_IN);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: authCallbackUrl() },
-    });
-    if (error) setNotice({ tone: "error", text: "Google sign-in could not start. Try again." });
+    if (USE_MOCKS) return router.push(AFTER_SIGN_IN);
+    if (!supabase) return;
+    setOauthPending(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: authCallbackUrl() },
+      });
+      if (error) setNotice({ tone: "error", text: "Google sign-in could not start. Try again." });
+    } catch {
+      setNotice({ tone: "error", text: "Could not reach sign-in. Check your connection and try again." });
+    } finally {
+      setOauthPending(false);
+    }
   }
 
   async function signIn(values: LoginValues) {
-    if (!supabase) return router.push(AFTER_SIGN_IN);
+    if (USE_MOCKS) return router.push(AFTER_SIGN_IN);
+    if (!supabase) return;
     setNotice(null);
-    const { error } = await supabase.auth.signInWithPassword(values);
-    if (!error) return router.push(nextPath());
-    setNotice(signInProblem(error.code));
-    setOfferSignUp(error.code === "invalid_credentials");
+    try {
+      const { error } = await supabase.auth.signInWithPassword(values);
+      if (!error) return router.replace(nextPath());
+      setNotice(signInProblem(error.code));
+      setOfferSignUp(error.code === "invalid_credentials");
+    } catch {
+      setNotice({ tone: "error", text: "Could not reach sign-in. Check your connection and try again." });
+    }
   }
 
   async function createAccount() {
     if (!supabase) return;
     const valid = await form.trigger();
     if (!valid) return;
-    const { data, error } = await supabase.auth.signUp({
-      ...form.getValues(),
-      options: { emailRedirectTo: authCallbackUrl() },
-    });
-    if (error) return setNotice(signUpProblem(error.code));
-    if (data.session) return router.push(AFTER_SIGN_IN);
-    setOfferSignUp(false);
-    setNotice({ tone: "info", text: "Check your inbox and open the link to finish creating your account." });
+    setCreatingAccount(true);
+    setNotice(null);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        ...form.getValues(),
+        options: { emailRedirectTo: authCallbackUrl() },
+      });
+      if (error) return setNotice(signUpProblem(error.code));
+      if (data.session) return router.replace(nextPath());
+      setOfferSignUp(false);
+      setNotice({ tone: "info", text: "Check your inbox and open the link in this browser to finish creating your account." });
+    } catch {
+      setNotice({ tone: "error", text: "Could not reach sign-in. Check your connection and try again." });
+    } finally {
+      setCreatingAccount(false);
+    }
   }
 
   return (
@@ -128,8 +154,9 @@ export function LoginPanel() {
       <div className="p-6 sm:p-10">
         <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
         <p className="mt-1 text-sm text-muted">Sign in to continue to your studio.</p>
+        {unavailable && <p role="alert" className="mt-4 text-sm text-danger">Sign-in is temporarily unavailable. Please contact the team.</p>}
 
-        <Button variant="secondary" size="lg" className="mt-8 w-full" onClick={() => void continueWithGoogle()}>
+        <Button variant="secondary" size="lg" className="mt-8 w-full" disabled={unavailable || oauthPending || creatingAccount || form.formState.isSubmitting} onClick={() => void continueWithGoogle()}>
           <GoogleIcon className="size-5" />
           Continue with Google
         </Button>
@@ -162,7 +189,7 @@ export function LoginPanel() {
               {...form.register("password")}
             />
           </Field>
-          <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
+          <Button type="submit" size="lg" className="w-full" disabled={unavailable || oauthPending || creatingAccount || form.formState.isSubmitting}>
             Sign in
             <ArrowRight aria-hidden />
           </Button>
@@ -171,15 +198,13 @@ export function LoginPanel() {
               {notice.text}
             </p>
           )}
-          {offerSignUp && (
-            <Button type="button" variant="secondary" className="w-full" onClick={() => void createAccount()}>
+          <Button type="button" variant="secondary" className="w-full" disabled={unavailable || oauthPending || creatingAccount || form.formState.isSubmitting} onClick={() => void createAccount()}>
               Create account with this email
-            </Button>
-          )}
+          </Button>
         </form>
 
         <p className="mt-6 text-center text-xs text-subtle">
-          New here? Continue with Google, or sign in and choose “Create account”. By continuing you agree to the pilot terms.
+          {offerSignUp ? "New here? Create an account with the email above." : "New here? Enter your email and password, then choose Create account."} By continuing you agree to the pilot terms.
         </p>
       </div>
     </div>
