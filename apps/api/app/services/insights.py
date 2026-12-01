@@ -51,7 +51,7 @@ async def _client_for(
     if account is None:
         return None
     try:
-        return instagram.InstagramClient(http, cipher.decrypt(account.encrypted_token))
+        return instagram.InstagramClient(http, cipher.decrypt(account.encrypted_token), account.login_method)
     except DecryptionFailed:
         return None
 

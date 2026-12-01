@@ -30,6 +30,8 @@ export type InstagramAccount = Schemas["InstagramAccountOut"];
 export type InstagramAuthorizeUrl = Schemas["InstagramAuthorizeUrl"];
 export type InstagramCallback = Schemas["InstagramCallback"];
 export type InstagramConnected = Schemas["InstagramConnected"];
+export type InstagramSelection = Schemas["InstagramSelection"];
+export type InstagramSelect = Schemas["InstagramSelect"];
 
 export type Reel = Schemas["ReelOut"];
 export type ReelSource = Schemas["ReelSource"];

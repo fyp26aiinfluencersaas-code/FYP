@@ -1,11 +1,13 @@
 "use client";
 
 import { ArrowRight, Unplug } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { useFinishInstagramConnect, useJob } from "@/lib/api/hooks";
-import { ButtonLink } from "@/components/ui/button";
+import { queryKeys, useFinishInstagramConnect, useImportInstagram, useJob, useSelectInstagramAccount } from "@/lib/api/hooks";
+import type { InstagramSelection } from "@/lib/api/types";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { CardHeader, GlassCard } from "@/components/ui/card";
 import { JobProgress } from "@/components/ui/job-progress";
 import { EmptyState, LoadingBlock } from "@/components/ui/states";
@@ -13,8 +15,17 @@ import { EmptyState, LoadingBlock } from "@/components/ui/states";
 type ImportResult = { reels: number; comments: number };
 
 function ImportProgress({ jobId, username }: { jobId: string; username: string }) {
-  const job = useJob<ImportResult>(jobId);
+  const queryClient = useQueryClient();
+  const [activeJobId, setActiveJobId] = useState(jobId);
+  const retry = useImportInstagram();
+  const job = useJob<ImportResult>(activeJobId);
   const result = job.data?.status === "done" ? job.data.result : null;
+  useEffect(() => {
+    if (job.data?.status !== "done") return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.reels });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.overview });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+  }, [job.data?.status, queryClient]);
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
@@ -25,12 +36,35 @@ function ImportProgress({ jobId, username }: { jobId: string; username: string }
         label={result ? `Imported ${result.reels} reels and ${result.comments} comments` : "Importing reels, insights and comments"}
         job={job.data}
         requestError={job.error}
-        onRetry={() => void job.refetch()}
+        onRetry={() => {
+          if (job.data?.status === "failed") retry.mutate(undefined, { onSuccess: (accepted) => setActiveJobId(accepted.job_id) });
+          else void job.refetch();
+        }}
       />
-      <ButtonLink href="/onboarding">
-        Back to setup
+      {retry.isError && <p role="alert" className="text-sm text-danger">{retry.error.message}</p>}
+      <ButtonLink href="/dashboard">
+        Go to dashboard
         <ArrowRight aria-hidden />
       </ButtonLink>
+    </div>
+  );
+}
+
+function AccountSelection({ selection }: { selection: InstagramSelection }) {
+  const select = useSelectInstagramAccount();
+  if (select.isSuccess) return <ImportProgress jobId={select.data.job_id} username={select.data.instagram.username} />;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">Choose the Instagram account you want to connect to this studio.</p>
+      {selection.accounts.map((account) => (
+        <Button key={account.id} variant="secondary" className="w-full" disabled={select.isPending}
+          onClick={() => select.mutate({ connection_id: selection.connection_id, account_id: account.id })}>
+          @{account.username}
+        </Button>
+      ))}
+      {select.isPending && <LoadingBlock label="Connecting your account" />}
+      {select.isError && <p role="alert" className="text-sm text-danger">{select.error.message}</p>}
+      <ButtonLink href="/onboarding" variant="ghost">Back to setup</ButtonLink>
     </div>
   );
 }
@@ -48,14 +82,17 @@ export function InstagramCallback() {
     // A code works once, and Strict Mode runs effects twice.
     if (started.current || !code || !state) return;
     started.current = true;
-    mutate({ code, state });
+    mutate({ code, state }, {
+      onSuccess: () => window.history.replaceState(null, "", "/connect/instagram"),
+    });
   }, [code, state, mutate]);
 
   return (
     <GlassCard className="mx-auto max-w-xl">
       <CardHeader title="Connecting Instagram" />
       {finish.isSuccess ? (
-        <ImportProgress jobId={finish.data.job_id} username={finish.data.instagram.username} />
+        "accounts" in finish.data ? <AccountSelection selection={finish.data} /> :
+          <ImportProgress jobId={finish.data.job_id} username={finish.data.instagram.username} />
       ) : finish.isError || deniedOnInstagram ? (
         <EmptyState
           icon={Unplug}

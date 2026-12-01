@@ -131,7 +131,7 @@ function InstagramConnect({ onLeave }: { onLeave: () => void }) {
             {connect.isPending ? "Connecting…" : "Connect with Instagram"}
           </Button>
           {connect.isError && <p role="alert" className="text-sm text-danger">{connect.error.message}</p>}
-          <p className="text-xs text-subtle">We never see or store your Instagram password.</p>
+          <p className="text-xs text-subtle">Meta will ask you to choose a business portfolio and professional Instagram account. We never see or store your Instagram password.</p>
         </div>
       )}
     </GlassCard>

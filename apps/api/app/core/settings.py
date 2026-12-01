@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     token_encryption_key: SecretStr | None = None
     instagram_app_id: str | None = None
+    instagram_config_id: str | None = None
     instagram_app_secret: SecretStr | None = None
     # The web app's /connect/instagram page, registered on the Meta app.
     instagram_redirect_uri: str | None = None

@@ -359,6 +359,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instagram/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Select Account */
+        post: operations["select_account_api_v1_instagram_select_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -865,6 +882,13 @@ export interface components {
             /** State */
             state: string;
         };
+        /** InstagramChoice */
+        InstagramChoice: {
+            /** Id */
+            id: string;
+            /** Username */
+            username: string;
+        };
         /**
          * InstagramConnected
          * @description The account, plus the reel import job that connecting starts.
@@ -876,6 +900,26 @@ export interface components {
              * Format: uuid
              */
             job_id: string;
+        };
+        /** InstagramSelect */
+        InstagramSelect: {
+            /** Account Id */
+            account_id: string;
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+        };
+        /** InstagramSelection */
+        InstagramSelection: {
+            /** Accounts */
+            accounts: components["schemas"]["InstagramChoice"][];
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
         };
         /** Item */
         Item: {
@@ -1732,7 +1776,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InstagramConnected"];
+                    "application/json": components["schemas"]["InstagramConnected"] | components["schemas"]["InstagramSelection"];
                 };
             };
             /** @description Validation Error */
@@ -1782,6 +1826,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+        };
+    };
+    select_account_api_v1_instagram_select_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstagramSelect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstagramConnected"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

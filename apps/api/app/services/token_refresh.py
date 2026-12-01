@@ -8,11 +8,11 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import DecryptionFailed, TokenCipher
-from app.models.instagram_account import InstagramAccount
+from app.models.instagram_account import InstagramAccount, InstagramConnection
 from app.services import instagram
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,13 @@ async def refresh_expiring_tokens(
     session: AsyncSession, http: httpx.AsyncClient, cipher: TokenCipher, now: datetime
 ) -> int:
     """Returns how many were refreshed. One failure never stops the others."""
+    await session.execute(
+        delete(InstagramConnection)
+        .where(InstagramConnection.expires_at <= now)
+        .execution_options(synchronize_session=False)
+    )
     query = select(InstagramAccount).where(
+        InstagramAccount.login_method == "instagram_login",
         InstagramAccount.token_expires_at < now + REFRESH_WINDOW,
         InstagramAccount.updated_at < now - MIN_TOKEN_AGE,
     )

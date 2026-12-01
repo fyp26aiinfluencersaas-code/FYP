@@ -15,6 +15,8 @@ import type {
   InstagramAuthorizeUrl,
   InstagramCallback,
   InstagramConnected,
+  InstagramSelection,
+  InstagramSelect,
   Job,
   JobAccepted,
   Me,
@@ -65,12 +67,25 @@ export function useStartInstagramConnect() {
 export function useFinishInstagramConnect() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (callback: InstagramCallback) => apiSend<InstagramConnected>("POST", "/instagram/callback", callback),
+    mutationFn: (callback: InstagramCallback) => apiSend<InstagramConnected | InstagramSelection>("POST", "/instagram/callback", callback),
     onSuccess: (connected) => {
+      if (!("instagram" in connected)) return;
       queryClient.setQueryData<Me>(queryKeys.me, (me) => (me ? { ...me, instagram: connected.instagram } : me));
       return queryClient.invalidateQueries({ queryKey: queryKeys.reels });
     },
   });
+}
+
+export function useSelectInstagramAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (selection: InstagramSelect) => apiSend<InstagramConnected>("POST", "/instagram/select", selection),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+  });
+}
+
+export function useImportInstagram() {
+  return useMutation({ mutationFn: () => apiSend<JobAccepted>("POST", "/instagram/import") });
 }
 
 export function useDisconnectInstagram() {

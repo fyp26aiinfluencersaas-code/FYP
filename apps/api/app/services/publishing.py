@@ -83,7 +83,7 @@ async def _account_and_client(
         token = TokenCipher(key.get_secret_value()).decrypt(account.encrypted_token)
     except DecryptionFailed as error:
         raise JobFailure("instagram_reconnect_needed") from error
-    return account, instagram.InstagramClient(http, token)
+    return account, instagram.InstagramClient(http, token, account.login_method)
 
 
 async def _check_quota(client: instagram.InstagramClient, account: InstagramAccount, needed: int) -> None:

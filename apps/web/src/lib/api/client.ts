@@ -2,7 +2,7 @@ import { getAccessToken } from "@/lib/auth/supabase";
 
 import type { ApiError } from "./types";
 
-const API_BASE_URL = `${process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}/api/v1`;
+const API_BASE_URL = `${(process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "")}/api/v1`;
 
 let requestsReady: Promise<unknown> = Promise.resolve();
 
