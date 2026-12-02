@@ -290,3 +290,102 @@ def test_a_known_ineligible_account_skips_trials(
 
     assert "trial_params" not in ig.containers[0]
     assert len(ig.published) == 1
+
+
+class RefusesEverything(FakeInstagram):
+    """An account that refuses Trial Reels and then the normal reel fallback too."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(f"{IG}/media"):
+            return httpx.Response(400, json={"error": {"message": "Media rejected"}})
+        return super().__call__(request)
+
+
+async def _experiment(factory: async_sessionmaker[AsyncSession], experiment_id: UUID) -> Experiment:
+    async with factory() as session:
+        experiment = await session.get(Experiment, experiment_id)
+        assert experiment is not None
+        return experiment
+
+
+def test_a_failed_fallback_leaves_the_experiment_publishable(
+    factory: async_sessionmaker[AsyncSession], storage: FakeStorage
+) -> None:
+    experiment_id = asyncio.run(_setup(factory, storage))
+
+    job = _publish(factory, storage, RefusesEverything(), experiment_id)
+
+    assert (job.status, job.error) == (JobStatus.FAILED, "publish_failed")
+    assert asyncio.run(_experiment(factory, experiment_id)).status == ExperimentStatus.DRAFT
+    variants = asyncio.run(_variants(factory))
+    assert VariantStatus.PUBLISHING not in {v.status for v in variants.values()}
+    assert variants["A"].error == "instagram_rejected"
+
+
+def test_a_crash_mid_publish_resets_the_experiment(
+    factory: async_sessionmaker[AsyncSession], storage: FakeStorage
+) -> None:
+    experiment_id = asyncio.run(_setup(factory, storage))
+    ig = FakeInstagram()
+    calls = 0
+
+    def render_twice_then_crash(source: Path, output: Path, hook: str) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("disk full")
+        shutil.copyfile(source, output)
+
+    async def no_wait(_: float) -> None:
+        return None
+
+    dependencies = PublishDependencies(
+        http_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(ig)),
+        storage=storage,
+        render_hook=render_twice_then_crash,
+        sleep=no_wait,
+    )
+
+    async def run() -> None:
+        job_id = await _job(factory, experiment_id)
+        await run_job(factory, SETTINGS, job_id, make_publish_handler(dependencies), final_attempt=True)
+
+    asyncio.run(run())
+
+    # A went live before the crash, so the experiment is live and B and C can be published later.
+    assert asyncio.run(_experiment(factory, experiment_id)).status == ExperimentStatus.LIVE
+    variants = asyncio.run(_variants(factory))
+    assert variants["A"].status == VariantStatus.LIVE
+    assert {variants["B"].status, variants["C"].status} == {VariantStatus.DRAFT}
+
+
+def test_publish_endpoint_refuses_a_second_publish_while_one_is_queued(
+    client: TestClient, factory: async_sessionmaker[AsyncSession], storage: FakeStorage
+) -> None:
+    experiment_id = asyncio.run(_setup(factory, storage))
+
+    first = client.post(f"/api/v1/experiments/{experiment_id}/publish", headers=A)
+    second = client.post(f"/api/v1/experiments/{experiment_id}/publish", headers=A)
+
+    assert first.status_code == 202
+    assert second.status_code == 409
+    assert second.json()["error"]["code"] == "publish_in_progress"
+
+
+def test_a_stuck_publishing_experiment_without_a_job_can_be_retried(
+    client: TestClient, factory: async_sessionmaker[AsyncSession], storage: FakeStorage
+) -> None:
+    experiment_id = asyncio.run(_setup(factory, storage))
+
+    async def stuck() -> None:
+        async with factory() as session:
+            experiment = await session.get(Experiment, experiment_id)
+            assert experiment is not None
+            experiment.status = ExperimentStatus.PUBLISHING
+            await session.commit()
+
+    asyncio.run(stuck())
+
+    response = client.post(f"/api/v1/experiments/{experiment_id}/publish", headers=A)
+
+    assert response.status_code == 202

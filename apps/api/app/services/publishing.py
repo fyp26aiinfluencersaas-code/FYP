@@ -185,7 +185,15 @@ async def _publish(context: JobContext, dependencies: PublishDependencies) -> di
                     if variant.is_trial and account.trial_reels_eligible is None:
                         # The first Trial Reel was refused. Fall back to one normal reel (FR-6.8).
                         account.trial_reels_eligible = False
-                        await _publish_one(client, account, variant, url, None, dependencies.sleep)
+                        try:
+                            await _publish_one(client, account, variant, url, None, dependencies.sleep)
+                        except instagram.InstagramUnavailable:
+                            await session.commit()
+                            raise
+                        except instagram.InstagramError as fallback_error:
+                            logger.warning("Normal reel fallback failed: %s", fallback_error)
+                            variant.status = VariantStatus.FAILED
+                            variant.error = "instagram_rejected"
                         _skip_rest(pending[index + 1 :])
                         break
                     variant.status = VariantStatus.FAILED
@@ -213,13 +221,47 @@ def _skip_rest(variants: list[Variant]) -> None:
         variant.error = TRIAL_UNAVAILABLE
 
 
+async def _release(context: JobContext) -> None:
+    """After a failed run, nothing may stay PUBLISHING, or the experiment is stuck for good.
+
+    Committed progress is kept: live variants stay live. The rest go back to draft, so the
+    creator (or a retry) can publish them again.
+    """
+    session = context.session
+    # Read before the rollback: it expires every loaded object, and a lazy reload can't run here.
+    experiment_id = context.job.subject_id
+    try:
+        await session.rollback()
+        experiment = await session.get(Experiment, experiment_id) if experiment_id else None
+        if experiment is None:
+            return
+        variants = list(
+            (await session.execute(select(Variant).where(Variant.experiment_id == experiment.id))).scalars()
+        )
+        for variant in variants:
+            if variant.status == VariantStatus.PUBLISHING:
+                variant.status = VariantStatus.DRAFT
+        any_live = any(variant.status == VariantStatus.LIVE for variant in variants)
+        experiment.status = ExperimentStatus.LIVE if any_live else ExperimentStatus.DRAFT
+        await session.commit()
+    except Exception:
+        # The job's own error matters more. Log this one and let the original propagate.
+        logger.exception("Could not reset experiment %s after a failed publish", experiment_id)
+        await session.rollback()
+
+
 def make_publish_handler(dependencies: PublishDependencies) -> JobHandler:
     async def handle(context: JobContext) -> dict[str, Any]:
         try:
             return await _publish(context, dependencies)
         except instagram.InstagramUnavailable as error:
+            await _release(context)
             raise TransientJobError("instagram_unavailable") from error
         except instagram.InstagramError as error:
+            await _release(context)
             raise JobFailure("instagram_rejected") from error
+        except Exception:
+            await _release(context)
+            raise
 
     return handle

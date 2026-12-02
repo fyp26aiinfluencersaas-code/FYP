@@ -2,7 +2,19 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -96,7 +108,18 @@ class BanditBelief(Base):
     """A Beta belief per feature value. `user_id` null is the shared prior across creators."""
 
     __tablename__ = "bandit_beliefs"
-    __table_args__ = (UniqueConstraint("user_id", "feature", "value", name="uq_bandit_beliefs"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "feature", "value", name="uq_bandit_beliefs"),
+        # The constraint above can't stop duplicate shared rows: nulls never clash. This can.
+        Index(
+            "uq_bandit_beliefs_shared",
+            "feature",
+            "value",
+            unique=True,
+            postgresql_where=text("user_id IS NULL"),
+            sqlite_where=text("user_id IS NULL"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID | None] = mapped_column(index=True, nullable=True)

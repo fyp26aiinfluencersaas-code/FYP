@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError
 from app.core.pagination import Page, decode_cursor, encode_cursor
 from app.models.experiment import Experiment, ExperimentStatus, Variant, VariantInsight, VariantStatus
-from app.models.job import Job
+from app.models.job import Job, JobStatus
 from app.models.script import Script
 from app.models.user import User
 from app.models.video import Video
@@ -135,6 +135,35 @@ async def list_for_user(
     page = rows[:limit]
     next_cursor = encode_cursor(as_utc(page[-1].created_at), page[-1].id) if len(rows) > limit else None
     return Page[ExperimentOut](items=[await to_out(session, item) for item in page], next_cursor=next_cursor)
+
+
+async def start_publish(session: AsyncSession, queue: JobQueue, user_id: UUID, experiment_id: UUID) -> Job:
+    """Starts one publish job at a time per experiment, so a double click can't post twice.
+
+    The row lock makes a second request wait until the first has committed its job, and
+    then see it. PUBLISHING with no active job means a worker died mid-run, so it may retry.
+    """
+    experiment = (
+        await session.execute(select(Experiment).where(Experiment.id == experiment_id).with_for_update())
+    ).scalar_one_or_none()
+    if experiment is None or experiment.user_id != user_id:
+        raise experiment_not_found()
+    if experiment.status not in (ExperimentStatus.DRAFT, ExperimentStatus.PUBLISHING):
+        raise ApiError(status.HTTP_409_CONFLICT, "already_published", "This experiment is already published.")
+    active = await session.execute(
+        select(Job.id).where(
+            Job.type == TaskName.EXPERIMENTS_PUBLISH.value,
+            Job.subject_id == experiment.id,
+            Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
+        )
+    )
+    if active.first() is not None:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "publish_in_progress", "This experiment is already being published."
+        )
+    return await jobs.start_job(
+        session, queue, user_id, TaskName.EXPERIMENTS_PUBLISH, subject_id=experiment.id
+    )
 
 
 async def start_creation(

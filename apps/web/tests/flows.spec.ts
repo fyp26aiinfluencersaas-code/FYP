@@ -12,9 +12,12 @@ test("onboarding saves the profile and reaches the dashboard", async ({ page }) 
   await page.getByLabel("Goals for the next 2 months").fill("Grow to 20K followers");
   await page.getByRole("button", { name: "Connect with Instagram" }).click();
 
-  // Instagram's callback page, then back to the form with the answers kept.
+  // Instagram's callback page starts the import. Back on the form, the answers are kept.
+  // The mock user already has a profile, so the dashboard opens and the account card leads back.
   await expect(page.getByText("@ayesha.eats.lahore", { exact: true }).first()).toBeVisible();
-  await page.getByRole("link", { name: "Back to setup" }).click();
+  await page.getByRole("link", { name: "Go to dashboard" }).click();
+  await page.getByRole("link", { name: /@ayesha\.eats\.lahore/ }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByLabel("Niche")).toHaveValue("Lahore street food");
   await expect(page.getByText("@ayesha.eats.lahore", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Save and go to dashboard" }).click();
