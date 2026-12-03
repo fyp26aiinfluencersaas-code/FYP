@@ -7,7 +7,8 @@
     uv run python apps/api/scripts/hooks_from_scrape.py fetch data/daniwork/apify_reels.json
     # 2. Whisper the hook, then write one line per reel for ml.scoring.train.
     PYTHONPATH=. uv run --group video python apps/api/scripts/hooks_from_scrape.py build \\
-        data/daniwork/apify_reels.json --out data/hooks.jsonl --as-of 2026-12-03
+        data/daniwork/apify_reels.json --out data/hooks.jsonl --as-of 2026-12-03 \\
+        --speech-only --refine-model medium
 
 The hook is the speech in the first 3 seconds (the data brief). Urdu-script speech is turned
 into Roman Urdu with the caption code, because generated scripts are in Roman Urdu. Reels with
@@ -34,7 +35,8 @@ MIN_AGE = timedelta(days=7)
 MIN_REELS_PER_CREATOR = 5  # ml/dna/outlier.py MIN_REELS_FOR_BASELINE
 MIN_SPOKEN_WORDS = 2
 AUDIO_DIR = Path("data/hooks/audio")
-TRANSCRIPTS = Path("data/hooks/transcripts.json")
+TRANSCRIPTS = "data/hooks/transcripts_{model}.json"  # one cache per Whisper size
+REFINE_LANGUAGES = {"ur", "hi"}
 CREATOR_HASH_LENGTH = 12
 
 
@@ -154,17 +156,20 @@ def devanagari_to_roman(text: str) -> str:
     return _DEVANAGARI.sub(lambda match: _devanagari_word(match.group(0)), text)
 
 
-def transcribe_all(items: list[dict[str, Any]], model_size: str, workers: int) -> dict[str, dict[str, str]]:
-    """Hook speech per reel, cached in TRANSCRIPTS so a rebuild needs no Whisper."""
+def transcribe_all(
+    items: list[dict[str, Any]], model_size: str, workers: int, only: set[str] | None = None
+) -> dict[str, dict[str, str]]:
+    """Hook speech per reel (or only the reels in `only`), cached so a rebuild needs no Whisper."""
     from faster_whisper import WhisperModel  # video group only
 
-    cache: dict[str, dict[str, str]] = (
-        json.loads(TRANSCRIPTS.read_text(encoding="utf-8")) if TRANSCRIPTS.exists() else {}
-    )
+    path = Path(TRANSCRIPTS.format(model=model_size))
+    cache: dict[str, dict[str, str]] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     todo = [
         i["shortCode"]
         for i in items
-        if i["shortCode"] not in cache and (AUDIO_DIR / f"{i['shortCode']}.wav").exists()
+        if i["shortCode"] not in cache
+        and (only is None or i["shortCode"] in only)
+        and (AUDIO_DIR / f"{i['shortCode']}.wav").exists()
     ]
     model = WhisperModel(model_size, device="cpu", compute_type="int8", num_workers=workers, cpu_threads=4)
 
@@ -179,9 +184,9 @@ def transcribe_all(items: list[dict[str, Any]], model_size: str, workers: int) -
         for done, (code, result) in enumerate(pool.map(one, todo), start=1):
             cache[code] = result
             if done % 50 == 0:
-                TRANSCRIPTS.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+                path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
                 print(f"transcribed {done} of {len(todo)}", flush=True)
-    TRANSCRIPTS.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
     return cache
 
 
@@ -201,10 +206,22 @@ def _spoken(transcript: dict[str, str] | None) -> tuple[str, str | None]:
     return text, language
 
 
-def build(items: list[dict[str, Any]], out: Path, model_size: str, workers: int) -> None:
+def build(
+    items: list[dict[str, Any]],
+    out: Path,
+    model_size: str,
+    workers: int,
+    refine_model: str | None = None,
+    speech_only: bool = False,
+) -> None:
     from ml.dna.outlier import outlier_score
 
     transcripts = transcribe_all(items, model_size, workers)
+    if refine_model:
+        # Urdu speech is where the small model goes wrong most (P0-11 WER), so only it is redone.
+        redo = {code for code, t in transcripts.items() if t["language"] in REFINE_LANGUAGES}
+        refined = transcribe_all(items, refine_model, workers, only=redo)
+        transcripts = {**transcripts, **{code: refined[code] for code in redo if code in refined}}
     by_creator: dict[str, list[int]] = defaultdict(list)
     for item in items:
         by_creator[item["ownerUsername"]].append(int(item["videoPlayCount"]))
@@ -218,6 +235,9 @@ def build(items: list[dict[str, Any]], out: Path, model_size: str, workers: int)
         spoken, language = _spoken(transcripts.get(item["shortCode"]))
         if len(spoken.split()) >= MIN_SPOKEN_WORDS:
             text, source = spoken, "speech"
+        elif speech_only:
+            sources["skipped: no usable speech (speech only)"] += 1
+            continue
         else:
             text, source = _first_line(item.get("caption")), "caption"
         if not text:
@@ -246,6 +266,8 @@ def main() -> None:
     arguments.add_argument(
         "--workers", type=int, default=6, help="downloads for fetch, Whisper workers for build"
     )
+    arguments.add_argument("--refine-model", help="Whisper size to redo Urdu and Hindi hooks with")
+    arguments.add_argument("--speech-only", action="store_true", help="leave out reels without speech")
     arguments.add_argument(
         "--as-of", default=datetime.now(UTC).date().isoformat(), help="date for the 7-day rule (YYYY-MM-DD)"
     )
@@ -262,7 +284,7 @@ def main() -> None:
     if args.step == "fetch":
         fetch(items, args.workers)
     else:
-        build(items, args.out, args.model, min(args.workers, 2))
+        build(items, args.out, args.model, min(args.workers, 2), args.refine_model, args.speech_only)
 
 
 if __name__ == "__main__":
