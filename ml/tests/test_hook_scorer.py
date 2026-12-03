@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 
 from ml.dna.schema import HookType
-from ml.scoring.evaluate import cross_validate, full_report, hook_type_baseline
+from ml.scoring.evaluate import CorrelationReport, cross_validate, full_report, hook_type_baseline
 from ml.scoring.features import READABLE_NAMES, feature_matrix, readable_features
 from ml.scoring.model import HookExample, HookScorer, target
-from ml.scoring.train import read_examples
+from ml.scoring.train import READABLE, WITH_WORDING, read_examples, ship_wording
 
 QUESTIONS = [
     "Lahore ki sab se sasti biryani kahan hai?",
@@ -118,3 +118,18 @@ def test_jsonl_dataset_is_read(tmp_path: Path) -> None:
     examples = read_examples(path)
 
     assert [(e.hook_type, e.creator) for e in examples] == [(HookType.QUESTION, "a"), (None, "b")]
+
+
+def _report(model: str, spearman: float) -> CorrelationReport:
+    return CorrelationReport(
+        model=model, hooks=10, creators=2, folds=2, spearman=spearman, spearman_low=0.0, spearman_high=0.0
+    )
+
+
+@pytest.mark.parametrize(("readable", "wording", "ships_wording"), [(0.09, -0.03, False), (0.05, 0.2, True)])
+def test_the_variant_with_the_higher_held_out_spearman_ships(
+    readable: float, wording: float, ships_wording: bool
+) -> None:
+    reports = [_report(READABLE, readable), _report(WITH_WORDING, wording)]
+
+    assert ship_wording(reports) is ships_wording

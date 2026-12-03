@@ -3,6 +3,8 @@
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -12,6 +14,8 @@ pytest.importorskip("scenedetect")
 
 from ml.dna.extract import (  # noqa: E402  (after the skips, so a missing group skips instead of failing)
     MAX_REEL_LENGTH_S,
+    ExtractOptions,
+    Extractor,
     UnreadableVideo,
     detect_scenes,
     save_keyframes,
@@ -70,3 +74,43 @@ def test_a_file_that_is_not_a_video_is_rejected(tmp_path: Path) -> None:
 
 def test_reel_limit_matches_the_upload_rule() -> None:
     assert MAX_REEL_LENGTH_S == 90.0
+
+
+class _FakeWhisper:
+    """Detects `first`, then answers whatever language it is told. Records each call."""
+
+    def __init__(self, first: str) -> None:
+        self.first = first
+        self.calls: list[str | None] = []
+
+    def transcribe(self, path: str, language: str | None, word_timestamps: bool) -> tuple[list[Any], Any]:
+        self.calls.append(language)
+        return [], SimpleNamespace(language=language or self.first)
+
+
+def _extractor(first: str, language: str | None = None) -> tuple[Extractor, _FakeWhisper]:
+    extractor = Extractor.__new__(Extractor)
+    extractor.options = ExtractOptions(language=language)
+    fake = _FakeWhisper(first)
+    extractor._model = fake
+    return extractor, fake
+
+
+def test_hindi_detection_is_transcribed_again_as_urdu(tmp_path: Path) -> None:
+    extractor, fake = _extractor("hi")
+
+    _, language = extractor.transcribe(tmp_path / "clip.wav")
+
+    assert fake.calls == [None, "ur"]
+    assert language == "ur"
+
+
+@pytest.mark.parametrize(("first", "language"), [("en", None), ("ur", None), ("hi", "hi")])
+def test_other_languages_and_a_chosen_language_run_once(
+    tmp_path: Path, first: str, language: str | None
+) -> None:
+    extractor, fake = _extractor(first, language)
+
+    extractor.transcribe(tmp_path / "clip.wav")
+
+    assert fake.calls == [language]

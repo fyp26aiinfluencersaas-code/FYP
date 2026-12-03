@@ -4,11 +4,13 @@ Needs the optional `video` dependency group (`uv sync --group video`). The Whisp
 loaded once per Extractor, so a worker keeps one Extractor for its whole life.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
 from faster_whisper import WhisperModel
+from faster_whisper.transcribe import Segment, TranscriptionInfo
 from scenedetect import ContentDetector, detect
 
 from ml.dna.errors import UnreadableVideo, VideoTooLong
@@ -21,6 +23,8 @@ from ml.edit.cuts import Word
 DEFAULT_CUT_THRESHOLD = 27.0
 DEFAULT_WHISPER_MODEL = "small"
 COMPUTE_TYPE = "int8"
+HINDI = "hi"
+URDU = "ur"
 # rules.md 6.3 and docs/backend.md: reels are at most 90 seconds.
 MAX_REEL_LENGTH_S = 90.0
 KEYFRAME_NAME = "scene_{index:03d}.jpg"
@@ -91,10 +95,22 @@ class Extractor:
     def model_version(self) -> str:
         return f"faster-whisper-{self.options.whisper_model}+{COMPUTE_TYPE}"
 
-    def transcribe(self, path: Path) -> tuple[list[TranscriptSegment], str | None]:
+    def _run(self, path: Path) -> tuple[Iterable[Segment], TranscriptionInfo]:
+        """Whisper, but Urdu where it guesses Hindi.
+
+        On code-mixed Urdu and English speech Whisper often detects Hindi, then writes Hindi
+        script or translates to English (P0-11: WER 147% on our mixed clips, 77% when told it
+        is Urdu). Detection runs before any decoding, so the second call costs little.
+        """
         segments, info = self._model.transcribe(
             str(path), language=self.options.language, word_timestamps=True
         )
+        if self.options.language is None and info.language == HINDI:
+            segments, info = self._model.transcribe(str(path), language=URDU, word_timestamps=True)
+        return segments, info
+
+    def transcribe(self, path: Path) -> tuple[list[TranscriptSegment], str | None]:
+        segments, info = self._run(path)
         transcript = [
             TranscriptSegment(start_s=item.start, end_s=item.end, text=item.text) for item in segments
         ]
@@ -107,7 +123,7 @@ class Extractor:
             raise VideoTooLong(
                 f"The video is {length_s:.0f} s, over the {self.options.max_length_s:.0f} s limit"
             )
-        segments, _ = self._model.transcribe(str(path), language=self.options.language, word_timestamps=True)
+        segments, _ = self._run(path)
         words = [
             Word(start_s=float(word.start), end_s=float(word.end), text=word.word.strip())
             for segment in segments
