@@ -468,6 +468,7 @@ export const commentThemesFixture: CommentTheme[] = [
 export const commentSummaryFixture: CommentSummary = {
   total: 1286,
   imported: 1342,
+  keyword_replies: 120,
   period_days: 30,
   by_label: [
     { label: "question", count: 452 },
