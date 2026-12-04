@@ -16,7 +16,7 @@
         "type": "object"
       },
       "AnalyticsOverview": {
-        "description": "Field names match apps/web. `change` is the fraction up or down on the previous period.",
+        "description": "Field names match apps/web. `change` is the fraction up or down on the previous period of the same\nlength, and null for all time, which has nothing before it. `start` and `end` are the first and last\nday shown. Trend points are views of the reels posted on each day, or in each week from `trend_bucket`.",
         "properties": {
           "best_formats": {
             "items": {
@@ -26,11 +26,28 @@
             "type": "array"
           },
           "change": {
-            "$ref": "#/components/schemas/Totals"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Totals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
           },
           "period_days": {
             "title": "Period Days",
             "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
           },
           "totals": {
             "$ref": "#/components/schemas/Totals"
@@ -41,12 +58,23 @@
             },
             "title": "Trend",
             "type": "array"
+          },
+          "trend_bucket": {
+            "enum": [
+              "day",
+              "week"
+            ],
+            "title": "Trend Bucket",
+            "type": "string"
           }
         },
         "required": [
           "period_days",
+          "start",
+          "end",
           "totals",
           "change",
+          "trend_bucket",
           "trend",
           "best_formats"
         ],
@@ -127,7 +155,7 @@
         "type": "string"
       },
       "CommentSummaryOut": {
-        "description": "Labelled comments in the period. Comments not yet classified are not counted.",
+        "description": "Comments posted in the period. `total` and `by_label` count classified comments only.\n`imported` counts every imported comment, classified or not. `period_days` is null for all time.",
         "properties": {
           "by_label": {
             "items": {
@@ -136,9 +164,20 @@
             "title": "By Label",
             "type": "array"
           },
-          "period_days": {
-            "title": "Period Days",
+          "imported": {
+            "title": "Imported",
             "type": "integer"
+          },
+          "period_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Days"
           },
           "total": {
             "title": "Total",
@@ -147,6 +186,7 @@
         },
         "required": [
           "total",
+          "imported",
           "period_days",
           "by_label"
         ],
@@ -1104,6 +1144,16 @@
         "title": "Page[ReelOut]",
         "type": "object"
       },
+      "PeriodPreset": {
+        "enum": [
+          "30d",
+          "90d",
+          "all",
+          "custom"
+        ],
+        "title": "PeriodPreset",
+        "type": "string"
+      },
       "Profile": {
         "description": "Same fields and limits as the onboarding form in apps/web.",
         "properties": {
@@ -1903,8 +1953,59 @@
   "paths": {
     "/api/v1/analytics/overview": {
       "get": {
-        "description": "The last 30 days against the 30 before, from imported reels.",
+        "description": "Imported reels posted in the period, against the same length before it. Default: last 30 days.",
         "operationId": "read_overview_api_v1_analytics_overview_get",
+        "parameters": [
+          {
+            "description": "Which range to show",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PeriodPreset",
+              "default": "30d",
+              "description": "Which range to show"
+            }
+          },
+          {
+            "description": "First day, for period=custom",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, for period=custom",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Last day, included, for period=custom",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, included, for period=custom",
+              "title": "End"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1915,6 +2016,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -1930,7 +2041,59 @@
     },
     "/api/v1/comments/summary": {
       "get": {
+        "description": "Comments posted in the period. Default: last 30 days.",
         "operationId": "read_summary_api_v1_comments_summary_get",
+        "parameters": [
+          {
+            "description": "Which range to show",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PeriodPreset",
+              "default": "30d",
+              "description": "Which range to show"
+            }
+          },
+          {
+            "description": "First day, for period=custom",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, for period=custom",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Last day, included, for period=custom",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, included, for period=custom",
+              "title": "End"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1941,6 +2104,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [

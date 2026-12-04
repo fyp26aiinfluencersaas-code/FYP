@@ -95,6 +95,60 @@ def test_overview_with_no_reels_is_all_zero(client: TestClient) -> None:
     assert body["totals"]["views"] == 0 and body["best_formats"] == [] and body["change"]["views"] == 0
 
 
+def test_ninety_days_reaches_older_reels(
+    client: TestClient, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    asyncio.run(_seed(factory))
+
+    body = client.get("/api/v1/analytics/overview?period=90d", headers=A).json()
+
+    assert (body["period_days"], body["trend_bucket"], len(body["trend"])) == (90, "day", 90)
+    assert body["totals"]["views"] == 8500 and body["change"]["views"] == 0
+
+
+def test_all_time_starts_at_the_oldest_reel_and_has_no_comparison(
+    client: TestClient, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    asyncio.run(_seed(factory))
+
+    body = client.get("/api/v1/analytics/overview?period=all", headers=A).json()
+
+    assert body["totals"]["views"] == 8500 and body["change"] is None
+    assert body["start"] == (NOW - timedelta(days=40)).date().isoformat()
+    assert body["end"] == NOW.date().isoformat() and body["period_days"] == 41
+
+
+def test_custom_dates_include_both_ends(
+    client: TestClient, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    asyncio.run(_seed(factory))
+    day = (NOW - timedelta(days=10)).date().isoformat()
+
+    body = client.get(f"/api/v1/analytics/overview?period=custom&start={day}&end={day}", headers=A).json()
+
+    assert (body["start"], body["end"], body["period_days"]) == (day, day, 1)
+    assert body["totals"]["views"] == 2000
+
+
+def test_long_ranges_show_one_point_per_week(client: TestClient) -> None:
+    body = client.get(
+        "/api/v1/analytics/overview?period=custom&start=2025-01-01&end=2025-12-31", headers=A
+    ).json()
+
+    assert (body["trend_bucket"], len(body["trend"]), body["trend"][1]["date"]) == ("week", 53, "2025-01-08")
+
+
+def test_custom_ranges_need_both_dates_in_order(client: TestClient) -> None:
+    missing = client.get("/api/v1/analytics/overview?period=custom&start=2026-01-01", headers=A)
+    reversed_ = client.get(
+        "/api/v1/analytics/overview?period=custom&start=2026-02-01&end=2026-01-01", headers=A
+    )
+
+    assert missing.status_code == reversed_.status_code == 422
+    assert missing.json()["error"]["code"] == "period_dates_required"
+    assert reversed_.json()["error"]["code"] == "period_dates_reversed"
+
+
 def test_no_report_before_the_first_build(client: TestClient) -> None:
     response = client.get("/api/v1/reports/weekly", headers=A)
 

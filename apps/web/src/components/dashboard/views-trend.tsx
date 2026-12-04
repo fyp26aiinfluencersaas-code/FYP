@@ -4,6 +4,7 @@ import { ChartLine } from "lucide-react";
 import dynamic from "next/dynamic";
 
 import { useAnalyticsOverview } from "@/lib/api/hooks";
+import { formatDateRange } from "@/lib/period";
 import { CardHeader, GlassCard } from "@/components/ui/card";
 import { EmptyState, QueryState, Skeleton } from "@/components/ui/states";
 
@@ -15,23 +16,28 @@ const ViewsChart = dynamic(() => import("./views-chart").then((module) => module
 
 export function ViewsTrend({ className }: { className?: string }) {
   const overview = useAnalyticsOverview();
+  const data = overview.data;
+  const weekly = data?.trend_bucket === "week";
+  const description = data
+    ? `Views of reels posted ${formatDateRange(data.start, data.end)}, by the ${weekly ? "week" : "day"} they were posted`
+    : "Views of your reels by the day they were posted";
 
   return (
     <GlassCard className={className}>
-      <CardHeader title="Daily views" description="Across all your reels" />
+      <CardHeader title={weekly ? "Weekly views" : "Daily views"} description={description} />
       <QueryState
         query={overview}
         loading={<Skeleton className="h-64 w-full" />}
-        isEmpty={(data) => data.trend.length === 0}
+        isEmpty={(result) => result.trend.every((point) => point.views === 0)}
         empty={
           <EmptyState
             icon={ChartLine}
-            title="No views yet"
-            description="Connect Instagram and import your reels to see daily views."
+            title="No reels posted in this range"
+            description="Pick a longer range, such as 90 days or All time, or import your reels."
           />
         }
       >
-        {(data) => <ViewsChart points={data.trend} />}
+        {(result) => <ViewsChart points={result.trend} bucket={result.trend_bucket} />}
       </QueryState>
     </GlassCard>
   );

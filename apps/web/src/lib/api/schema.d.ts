@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Read Overview
-         * @description The last 30 days against the 30 before, from imported reels.
+         * @description Imported reels posted in the period, against the same length before it. Default: last 30 days.
          */
         get: operations["read_overview_api_v1_analytics_overview_get"];
         put?: never;
@@ -31,7 +31,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read Summary */
+        /**
+         * Read Summary
+         * @description Comments posted in the period. Default: last 30 days.
+         */
         get: operations["read_summary_api_v1_comments_summary_get"];
         put?: never;
         post?: never;
@@ -614,17 +617,34 @@ export interface components {
         };
         /**
          * AnalyticsOverview
-         * @description Field names match apps/web. `change` is the fraction up or down on the previous period.
+         * @description Field names match apps/web. `change` is the fraction up or down on the previous period of the same
+         *     length, and null for all time, which has nothing before it. `start` and `end` are the first and last
+         *     day shown. Trend points are views of the reels posted on each day, or in each week from `trend_bucket`.
          */
         AnalyticsOverview: {
             /** Best Formats */
             best_formats: components["schemas"]["FormatPerformance"][];
-            change: components["schemas"]["Totals"];
+            change: components["schemas"]["Totals"] | null;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
             /** Period Days */
             period_days: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
             totals: components["schemas"]["Totals"];
             /** Trend */
             trend: components["schemas"]["TrendPoint"][];
+            /**
+             * Trend Bucket
+             * @enum {string}
+             */
+            trend_bucket: "day" | "week";
         };
         /** Angle */
         Angle: {
@@ -657,13 +677,16 @@ export interface components {
         CommentLabel: "question" | "request" | "praise" | "objection" | "complaint" | "spam";
         /**
          * CommentSummaryOut
-         * @description Labelled comments in the period. Comments not yet classified are not counted.
+         * @description Comments posted in the period. `total` and `by_label` count classified comments only.
+         *     `imported` counts every imported comment, classified or not. `period_days` is null for all time.
          */
         CommentSummaryOut: {
             /** By Label */
             by_label: components["schemas"]["LabelCount"][];
+            /** Imported */
+            imported: number;
             /** Period Days */
-            period_days: number;
+            period_days: number | null;
             /** Total */
             total: number;
         };
@@ -1024,6 +1047,11 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * PeriodPreset
+         * @enum {string}
+         */
+        PeriodPreset: "30d" | "90d" | "all" | "custom";
+        /**
          * Profile
          * @description Same fields and limits as the onboarding form in apps/web.
          */
@@ -1302,7 +1330,14 @@ export type $defs = Record<string, never>;
 export interface operations {
     read_overview_api_v1_analytics_overview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which range to show */
+                period?: components["schemas"]["PeriodPreset"];
+                /** @description First day, for period=custom */
+                start?: string | null;
+                /** @description Last day, included, for period=custom */
+                end?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1318,11 +1353,27 @@ export interface operations {
                     "application/json": components["schemas"]["AnalyticsOverview"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     read_summary_api_v1_comments_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which range to show */
+                period?: components["schemas"]["PeriodPreset"];
+                /** @description First day, for period=custom */
+                start?: string | null;
+                /** @description Last day, included, for period=custom */
+                end?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1336,6 +1387,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommentSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

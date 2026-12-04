@@ -18,9 +18,22 @@ const METRICS: { key: MetricKey; label: string; icon: LucideIcon; format: (value
   { key: "avg_watch_time_s", label: "Avg watch time", icon: Clock, format: formatSeconds },
 ];
 
-function StatTile({ label, value, change, icon: Icon }: { label: string; value: string; change: number; icon: LucideIcon }) {
+type StatTileProps = { label: string; value: string; change: number | null; periodDays: number; icon: LucideIcon };
+
+function Comparison({ change, periodDays }: { change: number | null; periodDays: number }) {
+  // All time has no earlier period to compare with.
+  if (change === null) return <p className="mt-1 text-xs text-subtle">All time</p>;
   const up = change >= 0;
   const TrendIcon = up ? TrendingUp : TrendingDown;
+  return (
+    <p className={cn("mt-1 flex items-center gap-1 text-xs", up ? "text-success" : "text-danger")}>
+      <TrendIcon aria-hidden className="size-3.5" />
+      {formatPercent(change)} <span className="hidden text-subtle sm:inline">vs previous {periodDays} days</span>
+    </p>
+  );
+}
+
+function StatTile({ label, value, change, periodDays, icon: Icon }: StatTileProps) {
   return (
     <GlassCard className="p-4 sm:p-5">
       <div className="flex items-center justify-between text-sm text-muted">
@@ -28,10 +41,7 @@ function StatTile({ label, value, change, icon: Icon }: { label: string; value: 
         <Icon aria-hidden className="size-4 text-subtle" />
       </div>
       <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
-      <p className={cn("mt-1 flex items-center gap-1 text-xs", up ? "text-success" : "text-danger")}>
-        <TrendIcon aria-hidden className="size-3.5" />
-        {formatPercent(change)} <span className="hidden text-subtle sm:inline">vs previous 30 days</span>
-      </p>
+      <Comparison change={change} periodDays={periodDays} />
     </GlassCard>
   );
 }
@@ -63,7 +73,14 @@ export function OverviewStats() {
       {(data) => (
         <div className={STATS_GRID}>
           {METRICS.map(({ key, label, icon, format }) => (
-            <StatTile key={key} label={label} icon={icon} value={format(data.totals[key])} change={data.change[key]} />
+            <StatTile
+              key={key}
+              label={label}
+              icon={icon}
+              value={format(data.totals[key])}
+              change={data.change ? data.change[key] : null}
+              periodDays={data.period_days}
+            />
           ))}
         </div>
       )}

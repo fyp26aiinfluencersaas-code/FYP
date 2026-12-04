@@ -1,5 +1,6 @@
 from fastapi import APIRouter, status
 
+from app.core.periods import PeriodDependency
 from app.core.security import CurrentUserDependency
 from app.db.session import SessionDependency
 from app.schemas.jobs import JobAccepted
@@ -13,9 +14,11 @@ router = APIRouter(tags=["analytics"])
 
 
 @router.get("/analytics/overview")
-async def read_overview(identity: CurrentUserDependency, session: SessionDependency) -> AnalyticsOverview:
-    """The last 30 days against the 30 before, from imported reels."""
-    return await analytics.overview(session, identity.id)
+async def read_overview(
+    identity: CurrentUserDependency, session: SessionDependency, period: PeriodDependency
+) -> AnalyticsOverview:
+    """Imported reels posted in the period, against the same length before it. Default: last 30 days."""
+    return await analytics.overview(session, identity.id, period)
 
 
 @router.get("/reports/weekly")

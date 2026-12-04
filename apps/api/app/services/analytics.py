@@ -4,20 +4,25 @@ Built from imported reels only. Missing metrics count as no data rather than zer
 but as zero in totals, because a total of "unknown" would hide every other reel.
 """
 
+import math
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from statistics import mean, median
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.periods import Period, as_utc, last_days
 from app.models.dna import DnaRecordRow
 from app.models.reel import Reel, ReelSource
 from ml.dna.schema import HookType
 
-PERIOD_DAYS = 30
+DEFAULT_PERIOD_DAYS = 30
+# Past this many days the chart shows one point per week, so it stays readable.
+WEEKLY_TREND_AFTER_DAYS = 120
 METRICS = ("views", "reach", "saves", "shares")
 
 
@@ -41,11 +46,17 @@ class FormatPerformance(BaseModel):
 
 
 class AnalyticsOverview(BaseModel):
-    """Field names match apps/web. `change` is the fraction up or down on the previous period."""
+    """Field names match apps/web. `change` is the fraction up or down on the previous period of the same
+    length, and null for all time, which has nothing before it. `start` and `end` are the first and last
+    day shown. Trend points are views of the reels posted on each day, or in each week from `trend_bucket`.
+    """
 
     period_days: int
+    start: date
+    end: date
     totals: Totals
-    change: Totals
+    change: Totals | None
+    trend_bucket: Literal["day", "week"]
     trend: list[TrendPoint]
     best_formats: list[FormatPerformance]
 
@@ -67,17 +78,29 @@ def _change(current: Totals, previous: Totals) -> Totals:
     )
 
 
-def _trend(reels: list[Reel], start: date, days: int) -> list[TrendPoint]:
-    by_day: dict[date, int] = defaultdict(int)
+def _days_shown(period: Period, reels: list[Reel]) -> tuple[date, date]:
+    """All time starts at the oldest reel. Other periods show as many days as they last."""
+    last = (period.end - timedelta(microseconds=1)).date()
+    if period.start is None:
+        return min((as_utc(r.posted_at).date() for r in reels if r.posted_at), default=last), last
+    days = math.ceil((period.end - period.start) / timedelta(days=1))
+    return last - timedelta(days=days - 1), last
+
+
+def _trend(reels: list[Reel], first: date, last: date) -> tuple[Literal["day", "week"], list[TrendPoint]]:
+    days = (last - first).days + 1
+    step = 7 if days > WEEKLY_TREND_AFTER_DAYS else 1
+    by_bucket: dict[int, int] = defaultdict(int)
     for reel in reels:
         if reel.posted_at is not None:
-            by_day[reel.posted_at.date()] += reel.views or 0
-    return [
-        TrendPoint(
-            date=(start + timedelta(days=offset)).isoformat(), views=by_day[start + timedelta(days=offset)]
-        )
-        for offset in range(days)
+            day = as_utc(reel.posted_at).date()
+            if first <= day <= last:
+                by_bucket[(day - first).days // step] += reel.views or 0
+    points = [
+        TrendPoint(date=(first + timedelta(days=index * step)).isoformat(), views=by_bucket[index])
+        for index in range(math.ceil(days / step))
     ]
+    return ("week" if step == 7 else "day"), points
 
 
 async def _best_formats(session: AsyncSession, user_id: UUID) -> list[FormatPerformance]:
@@ -101,35 +124,31 @@ async def _best_formats(session: AsyncSession, user_id: UUID) -> list[FormatPerf
     return sorted(formats, key=lambda item: item.median_outlier, reverse=True)
 
 
-async def overview(session: AsyncSession, user_id: UUID, now: datetime | None = None) -> AnalyticsOverview:
-    end = now or datetime.now(UTC)
-    start = end - timedelta(days=PERIOD_DAYS)
-    before = start - timedelta(days=PERIOD_DAYS)
-    own = list(
-        (
-            await session.execute(
-                select(Reel).where(
-                    Reel.user_id == user_id, Reel.source == ReelSource.OWN, Reel.posted_at >= before
-                )
-            )
-        ).scalars()
-    )
+async def overview(
+    session: AsyncSession, user_id: UUID, period: Period | None = None, now: datetime | None = None
+) -> AnalyticsOverview:
+    period = period or last_days(DEFAULT_PERIOD_DAYS, now or datetime.now(UTC))
+    previous = period.previous()
+    query = select(Reel).where(Reel.user_id == user_id, Reel.source == ReelSource.OWN)
+    earliest = previous.start if previous else period.start
+    if earliest is not None:
+        query = query.where(Reel.posted_at >= earliest)
+    own = list((await session.execute(query)).scalars())
 
-    def in_range(reel: Reel, low: datetime, high: datetime) -> bool:
-        posted = (
-            reel.posted_at.replace(tzinfo=UTC)
-            if reel.posted_at and reel.posted_at.tzinfo is None
-            else reel.posted_at
-        )
-        return posted is not None and low <= posted < high
-
-    current = [reel for reel in own if in_range(reel, start, end)]
-    previous = [reel for reel in own if in_range(reel, before, start)]
+    current = [reel for reel in own if period.contains(reel.posted_at)]
     totals = _totals(current)
+    change = None
+    if previous is not None:
+        change = _change(totals, _totals([reel for reel in own if previous.contains(reel.posted_at)]))
+    first, last = _days_shown(period, current)
+    bucket, trend = _trend(current, first, last)
     return AnalyticsOverview(
-        period_days=PERIOD_DAYS,
+        period_days=(last - first).days + 1,
+        start=first,
+        end=last,
         totals=totals,
-        change=_change(totals, _totals(previous)),
-        trend=_trend(current, (start + timedelta(days=1)).date(), PERIOD_DAYS),
+        change=change,
+        trend_bucket=bucket,
+        trend=trend,
         best_formats=await _best_formats(session, user_id),
     )

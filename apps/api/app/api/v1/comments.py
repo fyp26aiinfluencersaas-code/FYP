@@ -1,6 +1,7 @@
 from fastapi import APIRouter, status
 
 from app.core.pagination import Page
+from app.core.periods import PeriodDependency
 from app.core.security import CurrentUserDependency
 from app.db.session import SessionDependency
 from app.schemas.comments import CommentSummaryOut, CommentThemeOut
@@ -22,8 +23,11 @@ async def sync_comments(
 
 
 @router.get("/comments/summary")
-async def read_summary(identity: CurrentUserDependency, session: SessionDependency) -> CommentSummaryOut:
-    return await comments.summary(session, identity.id)
+async def read_summary(
+    identity: CurrentUserDependency, session: SessionDependency, period: PeriodDependency
+) -> CommentSummaryOut:
+    """Comments posted in the period. Default: last 30 days."""
+    return await comments.summary(session, identity.id, period)
 
 
 @router.get("/comments/themes")

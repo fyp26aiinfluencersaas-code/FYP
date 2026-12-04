@@ -50,7 +50,7 @@ export function CommentThemes() {
 
   return (
     <GlassCard>
-      <CardHeader title="Themes" description="Ranked by how many comments fall into each" />
+      <CardHeader title="Themes" description="From the latest sync, across all dates. Ranked by how many comments fall into each." />
       <QueryState
         query={themes}
         loading={<LoadingBlock label="Loading themes" />}

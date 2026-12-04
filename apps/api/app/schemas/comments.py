@@ -11,10 +11,13 @@ class LabelCount(BaseModel):
 
 
 class CommentSummaryOut(BaseModel):
-    """Labelled comments in the period. Comments not yet classified are not counted."""
+    """Comments posted in the period. `total` and `by_label` count classified comments only.
+    `imported` counts every imported comment, classified or not. `period_days` is null for all time.
+    """
 
     total: int
-    period_days: int
+    imported: int
+    period_days: int | None
     by_label: list[LabelCount]
 
 

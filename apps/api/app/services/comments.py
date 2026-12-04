@@ -1,3 +1,4 @@
+import math
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -5,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Page
+from app.core.periods import Period, last_days
 from app.models.reel import Comment, CommentTheme
 from app.schemas.comments import CommentSummaryOut, CommentThemeOut, LabelCount
 from ml.comments.labels import CommentLabel
@@ -12,11 +14,18 @@ from ml.comments.labels import CommentLabel
 SUMMARY_PERIOD_DAYS = 30
 
 
-async def summary(session: AsyncSession, user_id: UUID, now: datetime | None = None) -> CommentSummaryOut:
-    since = (now or datetime.now(UTC)) - timedelta(days=SUMMARY_PERIOD_DAYS)
+async def summary(
+    session: AsyncSession, user_id: UUID, period: Period | None = None, now: datetime | None = None
+) -> CommentSummaryOut:
+    period = period or last_days(SUMMARY_PERIOD_DAYS, now or datetime.now(UTC))
+    # All time also counts comments Instagram gave no date for.
+    in_period = [Comment.user_id == user_id]
+    if period.start is not None:
+        in_period += [Comment.posted_at >= period.start, Comment.posted_at < period.end]
+    imported = int((await session.execute(select(func.count()).where(*in_period))).scalar_one())
     query = (
         select(Comment.label, func.count())
-        .where(Comment.user_id == user_id, Comment.label.is_not(None), Comment.posted_at >= since)
+        .where(*in_period, Comment.label.is_not(None))
         .group_by(Comment.label)
     )
     counts = {str(label): int(count) for label, count in (await session.execute(query)).all()}
@@ -26,7 +35,10 @@ async def summary(session: AsyncSession, user_id: UUID, now: datetime | None = N
         if counts.get(label.value)
     ]
     by_label.sort(key=lambda item: item.count, reverse=True)
-    return CommentSummaryOut(total=sum(counts.values()), period_days=SUMMARY_PERIOD_DAYS, by_label=by_label)
+    days = None if period.start is None else math.ceil((period.end - period.start) / timedelta(days=1))
+    return CommentSummaryOut(
+        total=sum(counts.values()), imported=imported, period_days=days, by_label=by_label
+    )
 
 
 async def themes(session: AsyncSession, user_id: UUID) -> Page[CommentThemeOut]:
