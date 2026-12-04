@@ -288,7 +288,7 @@ export const handlers = [
 
   http.get(`${API}/comments/summary`, () => {
     const empty = readMockScenario() === "empty";
-    return respond(empty ? { ...commentSummaryFixture, total: 0, by_label: [] } : commentSummaryFixture);
+    return respond(empty ? { ...commentSummaryFixture, total: 0, imported: 0, by_label: [] } : commentSummaryFixture);
   }),
 
   http.post(`${API}/comments/sync`, () => startJob("comments.sync", JOB_DURATION_MS.commentSync, { synced: 48 })),

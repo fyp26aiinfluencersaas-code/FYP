@@ -1,6 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+
+import { DEFAULT_PERIOD, periodQuery, readPeriod, subscribePeriod, type PeriodFilter } from "@/lib/period";
 
 import { apiGet, apiSend } from "./client";
 import type {
@@ -134,8 +137,17 @@ export function useReels() {
   return useQuery({ queryKey: queryKeys.reels, queryFn: () => apiGet<Page<Reel>>("/reels?limit=10") });
 }
 
+/** The date range picked on the Dashboard or Comments page. The server renders the default, then the saved choice. */
+export function usePeriod(): PeriodFilter {
+  return useSyncExternalStore(subscribePeriod, readPeriod, () => DEFAULT_PERIOD);
+}
+
 export function useAnalyticsOverview() {
-  return useQuery({ queryKey: queryKeys.overview, queryFn: () => apiGet<AnalyticsOverview>("/analytics/overview") });
+  const period = usePeriod();
+  return useQuery({
+    queryKey: [...queryKeys.overview, period],
+    queryFn: () => apiGet<AnalyticsOverview>(`/analytics/overview${periodQuery(period)}`),
+  });
 }
 
 export function useDnaRecords() {
@@ -239,7 +251,11 @@ export function useCommentThemes() {
 }
 
 export function useCommentSummary() {
-  return useQuery({ queryKey: queryKeys.commentSummary, queryFn: () => apiGet<CommentSummary>("/comments/summary") });
+  const period = usePeriod();
+  return useQuery({
+    queryKey: [...queryKeys.commentSummary, period],
+    queryFn: () => apiGet<CommentSummary>(`/comments/summary${periodQuery(period)}`),
+  });
 }
 
 export function useSyncComments() {

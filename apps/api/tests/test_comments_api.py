@@ -120,10 +120,23 @@ def test_sync_endpoint_queues_a_job(client: TestClient, queue: FakeQueue) -> Non
 def test_no_comments_gives_empty_summary_and_themes(client: TestClient) -> None:
     assert client.get("/api/v1/comments/summary", headers=A).json() == {
         "total": 0,
+        "imported": 0,
         "period_days": 30,
         "by_label": [],
     }
     assert client.get("/api/v1/comments/themes", headers=A).json() == {"items": [], "next_cursor": None}
+
+
+def test_summary_counts_unclassified_comments_and_follows_the_period(
+    client: TestClient, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    asyncio.run(_seed(factory, QUESTIONS[:3]))  # 3 from today and 1 from 200 days ago, none classified yet
+
+    recent = client.get("/api/v1/comments/summary", headers=A).json()
+    everything = client.get("/api/v1/comments/summary?period=all", headers=A).json()
+
+    assert (recent["imported"], recent["total"], recent["period_days"]) == (3, 0, 30)
+    assert (everything["imported"], everything["period_days"]) == (4, None)
 
 
 def test_themes_are_private(client: TestClient, factory: async_sessionmaker[AsyncSession]) -> None:

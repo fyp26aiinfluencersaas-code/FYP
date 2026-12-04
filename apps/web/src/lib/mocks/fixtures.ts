@@ -118,6 +118,9 @@ function buildTrend(days: number): AnalyticsOverview["trend"] {
 
 export const overviewFixture: AnalyticsOverview = {
   period_days: 30,
+  start: "2026-11-05",
+  end: "2026-12-04",
+  trend_bucket: "day",
   totals: { views: 1_284_600, reach: 742_300, saves: 38_420, shares: 15_870, avg_watch_time_s: 11.6 },
   change: { views: 0.32, reach: 0.21, saves: 0.47, shares: 0.18, avg_watch_time_s: -0.06 },
   trend: buildTrend(30),
@@ -464,6 +467,7 @@ export const commentThemesFixture: CommentTheme[] = [
 
 export const commentSummaryFixture: CommentSummary = {
   total: 1286,
+  imported: 1342,
   period_days: 30,
   by_label: [
     { label: "question", count: 452 },

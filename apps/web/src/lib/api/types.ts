@@ -57,6 +57,7 @@ export type HookScoreRequest = Schemas["HookScoreRequest"];
 export type TrendPoint = Schemas["TrendPoint"];
 export type FormatPerformance = Schemas["FormatPerformance"];
 export type AnalyticsOverview = Schemas["AnalyticsOverview"];
+export type PeriodPreset = Schemas["PeriodPreset"];
 
 export type CaptionStyle = Schemas["CaptionStyle"];
 export type EditOptions = Schemas["EditRequest"];

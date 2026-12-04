@@ -15,9 +15,9 @@ const TOOLTIP_STYLE = {
   color: "var(--color-ink)",
 };
 
-export function ViewsChart({ points }: { points: TrendPoint[] }) {
+export function ViewsChart({ points, bucket }: { points: TrendPoint[]; bucket: "day" | "week" }) {
   return (
-    <div className="h-64 w-full" role="img" aria-label={`Daily views over the last ${points.length} days`}>
+    <div className="h-64 w-full" role="img" aria-label={`Views by ${bucket} posted, ${points.length} ${bucket}s`}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={points} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
           <defs>
