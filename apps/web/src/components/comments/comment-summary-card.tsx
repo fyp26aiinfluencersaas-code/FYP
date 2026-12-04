@@ -25,6 +25,12 @@ function LabelBreakdown({ summary }: { summary: CommentSummary }) {
       <p className="text-sm text-muted">
         comments classified <span className="text-subtle">of {formatCompact(summary.imported)} imported</span>
       </p>
+      {summary.keyword_replies > 0 && (
+        <p className="mt-1 text-xs text-subtle">
+          {formatCompact(summary.keyword_replies)} requests only answer a “Comment …” call to action. They count as leads
+          and stay out of themes.
+        </p>
+      )}
       <ul className="mt-5 space-y-3">
         {summary.by_label.map((item) => {
           const meta = COMMENT_LABEL[item.label];

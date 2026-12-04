@@ -155,7 +155,7 @@
         "type": "string"
       },
       "CommentSummaryOut": {
-        "description": "Comments posted in the period. `total` and `by_label` count classified comments only.\n`imported` counts every imported comment, classified or not. `period_days` is null for all time.",
+        "description": "Comments posted in the period. `total` and `by_label` count classified comments only.\n`imported` counts every imported comment, classified or not. `keyword_replies` counts the\nrequests that only answer a \"Comment X\" call to action. `period_days` is null for all time.",
         "properties": {
           "by_label": {
             "items": {
@@ -166,6 +166,10 @@
           },
           "imported": {
             "title": "Imported",
+            "type": "integer"
+          },
+          "keyword_replies": {
+            "title": "Keyword Replies",
             "type": "integer"
           },
           "period_days": {
@@ -187,6 +191,7 @@
         "required": [
           "total",
           "imported",
+          "keyword_replies",
           "period_days",
           "by_label"
         ],

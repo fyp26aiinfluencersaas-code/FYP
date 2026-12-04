@@ -1,6 +1,6 @@
 # Comment label guideline
 
-**Version 1.0, draft for the NLP owner to approve.** Labellers read this before starting. Changing a rule after labelling begins means re-checking the labels it affects, so write every change in the changelog at the bottom.
+**Version 1.1, draft for the NLP owner to approve.** Labellers read this before starting. Changing a rule after labelling begins means re-checking the labels it affects, so write every change in the changelog at the bottom.
 
 ## The task
 
@@ -47,6 +47,10 @@ Go down this list and stop at the first yes. The order settles comments that fit
 | @ali | `spam` | A bare tag says nothing |
 | First! | `spam` | Nothing about the content |
 | Pehle comment mera 😎 | `spam` | Nothing about the content |
+| Tool (the caption says 'Comment "tool" for the link') | `request` | Asks the creator to send something. Not spam: it answers the creator's own call to action |
+| Email please | `request` | The same, with a filler word |
+
+**Keyword replies.** Many creators write 'Comment "X" and I'll DM you'. A comment that is only that keyword, maybe with a filler word such as "please" or "bro", is a `request`. The app finds these by rule from the creator's captions (`ml/comments/keyword_replies.py`), counts them as leads and keeps them out of themes, so labellers only need to label them consistently.
 
 When words and emoji disagree, follow the meaning of the whole comment. Don't correct spelling in your head into a different word: if you truly can't read it, tick **Unsure**.
 
@@ -76,3 +80,4 @@ Comments are user data (`rules.md` 7.7). Never commit real comments. Keep them i
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-11-03 | First draft |
+| 1.1 | 2026-12-04 | Keyword replies to a call to action are `request` (two hard cases). Matches how the shipped training labels read them, so no relabelling |

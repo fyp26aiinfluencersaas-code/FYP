@@ -678,13 +678,16 @@ export interface components {
         /**
          * CommentSummaryOut
          * @description Comments posted in the period. `total` and `by_label` count classified comments only.
-         *     `imported` counts every imported comment, classified or not. `period_days` is null for all time.
+         *     `imported` counts every imported comment, classified or not. `keyword_replies` counts the
+         *     requests that only answer a "Comment X" call to action. `period_days` is null for all time.
          */
         CommentSummaryOut: {
             /** By Label */
             by_label: components["schemas"]["LabelCount"][];
             /** Imported */
             imported: number;
+            /** Keyword Replies */
+            keyword_replies: number;
             /** Period Days */
             period_days: number | null;
             /** Total */

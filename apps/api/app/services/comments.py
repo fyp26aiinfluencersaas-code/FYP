@@ -9,6 +9,7 @@ from app.core.pagination import Page
 from app.core.periods import Period, last_days
 from app.models.reel import Comment, CommentTheme
 from app.schemas.comments import CommentSummaryOut, CommentThemeOut, LabelCount
+from ml.comments.keyword_replies import RULE_VERSION as KEYWORD_RULE_VERSION
 from ml.comments.labels import CommentLabel
 
 SUMMARY_PERIOD_DAYS = 30
@@ -29,6 +30,13 @@ async def summary(
         .group_by(Comment.label)
     )
     counts = {str(label): int(count) for label, count in (await session.execute(query)).all()}
+    keyword_replies = int(
+        (
+            await session.execute(
+                select(func.count()).where(*in_period, Comment.label_model_version == KEYWORD_RULE_VERSION)
+            )
+        ).scalar_one()
+    )
     by_label = [
         LabelCount(label=label, count=counts[label.value])
         for label in CommentLabel
@@ -37,7 +45,11 @@ async def summary(
     by_label.sort(key=lambda item: item.count, reverse=True)
     days = None if period.start is None else math.ceil((period.end - period.start) / timedelta(days=1))
     return CommentSummaryOut(
-        total=sum(counts.values()), imported=imported, period_days=days, by_label=by_label
+        total=sum(counts.values()),
+        imported=imported,
+        keyword_replies=keyword_replies,
+        period_days=days,
+        by_label=by_label,
     )
 
 
