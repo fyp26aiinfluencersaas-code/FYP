@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Protocol
 
 import joblib
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import HashingVectorizer, TfidfTransformer, TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
@@ -60,8 +60,13 @@ def _logistic() -> LogisticRegression:
     return LogisticRegression(max_iter=MAX_ITERATIONS, class_weight="balanced", random_state=SEED)
 
 
+# Hashed, so the saved model holds numbers only. A learnt vocabulary would store pieces of the
+# training comments, which are user data and must not ship in the repo or the image.
+CHAR_FEATURES = 2**17
+
+
 class CharNgramClassifier(_SklearnClassifier):
-    name = "char-ngram-logreg-v1"
+    name = "char-ngram-hashed-logreg-v2"
 
     def __init__(self) -> None:
         super().__init__(
@@ -69,8 +74,15 @@ class CharNgramClassifier(_SklearnClassifier):
                 [
                     (
                         "features",
-                        TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=1, sublinear_tf=True),
+                        HashingVectorizer(
+                            analyzer="char_wb",
+                            ngram_range=(2, 5),
+                            n_features=CHAR_FEATURES,
+                            alternate_sign=False,
+                            norm=None,
+                        ),
                     ),
+                    ("weights", TfidfTransformer(sublinear_tf=True)),
                     ("model", _logistic()),
                 ]
             )

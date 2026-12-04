@@ -138,7 +138,7 @@ def test_char_model_learns_the_synthetic_set_and_round_trips(tmp_path: Path) -> 
     texts = ["Ye kahan hai?", "Awaz bohat kharab hai"]
     assert model.predict(texts) == [CommentLabel.QUESTION, CommentLabel.COMPLAINT]
     assert loaded.predict(texts) == model.predict(texts)
-    assert loaded.name == "char-ngram-logreg-v1"
+    assert loaded.name == "char-ngram-hashed-logreg-v2"
 
 
 def test_english_baseline_trains_on_english_only() -> None:
@@ -185,7 +185,10 @@ def test_train_cli_writes_model_and_report(tmp_path: Path) -> None:
 
     reports = train_and_report(tasks, tmp_path)
 
-    assert [report.model for report in reports] == ["char-ngram-logreg-v1", "english-only-word-logreg-v1"]
+    assert [report.model for report in reports] == [
+        "char-ngram-hashed-logreg-v2",
+        "english-only-word-logreg-v1",
+    ]
     assert (tmp_path / "char_ngram.joblib").exists()
     assert json.loads((tmp_path / "report.json").read_text())["test_size"] > 0
 
@@ -227,3 +230,21 @@ def test_a_separate_test_set_takes_its_reels_out_of_training() -> None:
 
     assert [item.group for item in train] == ["reel-1", "reel-3"]
     assert test == human_labelled
+
+
+def test_the_saved_char_model_holds_no_comment_text(tmp_path: Path) -> None:
+    private_text = "zyxqwv-private-comment"
+    items = [
+        LabelledComment(
+            str(n),
+            f"{private_text} {n} kahan hai?" if n % 2 else f"{private_text} {n} zabardast",
+            label,
+            None,
+            "r",
+        )
+        for n, label in enumerate([CommentLabel.QUESTION, CommentLabel.PRAISE] * 10)
+    ]
+    path = tmp_path / "model.joblib"
+    CharNgramClassifier().fit(items).save(path)
+
+    assert b"zyxq" not in path.read_bytes()

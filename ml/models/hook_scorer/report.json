@@ -1,0 +1,41 @@
+{
+  "shipped": "lgbm: readable + wording",
+  "reports": [
+    {
+      "model": "baseline: shorter is better",
+      "hooks": 2112,
+      "creators": 55,
+      "folds": 5,
+      "spearman": 0.0105,
+      "spearman_low": -0.0307,
+      "spearman_high": 0.0471
+    },
+    {
+      "model": "baseline: hook type average",
+      "hooks": 2112,
+      "creators": 55,
+      "folds": 5,
+      "spearman": -0.022,
+      "spearman_low": -0.0668,
+      "spearman_high": 0.0218
+    },
+    {
+      "model": "lgbm: readable features",
+      "hooks": 2112,
+      "creators": 55,
+      "folds": 5,
+      "spearman": -0.0121,
+      "spearman_low": -0.0534,
+      "spearman_high": 0.0314
+    },
+    {
+      "model": "lgbm: readable + wording",
+      "hooks": 2112,
+      "creators": 55,
+      "folds": 5,
+      "spearman": 0.0154,
+      "spearman_low": -0.0267,
+      "spearman_high": 0.0607
+    }
+  ]
+}
