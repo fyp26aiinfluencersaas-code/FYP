@@ -54,11 +54,13 @@ def parse_labels(raw: str, count: int) -> list[CommentLabel | None]:
     return labels
 
 
-async def classify(texts: Sequence[str], call_llm: CallLlm) -> list[CommentLabel | None]:
+async def classify(
+    texts: Sequence[str], call_llm: CallLlm, batch_size: int = BATCH_SIZE
+) -> list[CommentLabel | None]:
     """One call per batch. A batch with an unreadable answer is left as missing, not guessed."""
     labels: list[CommentLabel | None] = []
-    for start in range(0, len(texts), BATCH_SIZE):
-        batch = texts[start : start + BATCH_SIZE]
+    for start in range(0, len(texts), batch_size):
+        batch = texts[start : start + batch_size]
         try:
             labels += parse_labels(await call_llm(SYSTEM_PROMPT, build_user_prompt(batch)), len(batch))
         except LlmAnswerError:
