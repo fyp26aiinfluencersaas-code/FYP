@@ -33,7 +33,7 @@ if [[ ! -e apps/web/.env.local ]]; then
 fi
 
 pnpm install --frozen-lockfile
-uv sync --locked --group video
+uv sync --locked --group video --group nlp
 # Validate required settings before starting containers. Settings also respects
 # environment overrides; secrets are never printed.
 PYTHONPATH=apps/api:. uv run --no-sync python -c \

@@ -1,12 +1,15 @@
 import asyncio
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy
 import pytest
 
 from ml.comments.dataset import LabelledComment, from_label_studio, split_by_group
 from ml.comments.evaluate import evaluate
+from ml.comments.hybrid_model import MODEL_FILE, HybridClassifier
 from ml.comments.labels import CommentLabel
 from ml.comments.models import CharNgramClassifier, EnglishOnlyBaseline, load_sklearn_classifier
 from ml.comments.normalise import normalise
@@ -248,3 +251,29 @@ def test_the_saved_char_model_holds_no_comment_text(tmp_path: Path) -> None:
     CharNgramClassifier().fit(items).save(path)
 
     assert b"zyxq" not in path.read_bytes()
+
+
+class _FakeEncoder:
+    """Stands in for MiniLM: two dimensions that say whether a question word is present."""
+
+    def encode(self, texts: Sequence[str]) -> numpy.ndarray:
+        rows = [[1.0, 0.0] if ("kahan" in t or "?" in t) else [0.0, 1.0] for t in texts]
+        return numpy.array(rows)
+
+
+def test_hybrid_model_learns_round_trips_and_stores_no_text(tmp_path: Path) -> None:
+    private_text = "zyxqwv-private-comment"
+    items = [
+        LabelledComment(
+            str(n), f"{private_text} {n} kahan?" if n % 2 else f"{private_text} {n} wah", label, None, "r"
+        )
+        for n, label in enumerate([CommentLabel.PRAISE, CommentLabel.QUESTION] * 10)
+    ]
+    model = HybridClassifier(_FakeEncoder()).fit(items)
+    model.save(tmp_path)
+
+    loaded = HybridClassifier.load(tmp_path, _FakeEncoder())
+
+    assert loaded.predict(["ye kahan hai?", "wah wah"]) == [CommentLabel.QUESTION, CommentLabel.PRAISE]
+    assert loaded.name == "char-ngram-minilm-logreg-v1"
+    assert b"zyxq" not in (tmp_path / MODEL_FILE).read_bytes()

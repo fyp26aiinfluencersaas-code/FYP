@@ -17,6 +17,7 @@ from app.models.user import User
 from app.schemas.comments import SyncResult
 from app.services import llm
 from app.workers.runner import JobContext, JobFailure, JobHandler, TransientJobError
+from ml.comments.hybrid_model import MODEL_FILE as HYBRID_MODEL_FILE
 from ml.comments.ideas import MAX_OUTPUT_TOKENS, PROMPT_VERSION, CallLlm, ThemeInput, name_themes
 from ml.comments.labels import CommentLabel
 from ml.comments.models import CommentClassifier, load_sklearn_classifier
@@ -33,12 +34,17 @@ ClassifierLoader = Callable[[Settings], CommentClassifier]
 
 
 def load_classifier(settings: Settings) -> CommentClassifier:
-    """A .joblib file is the CPU model. A folder is the XLM-R ONNX export (needs the nlp group)."""
+    """A .joblib file is the CPU model. A folder with hybrid.joblib is the n-gram + MiniLM model;
+    any other folder is the XLM-R ONNX export. Both folders need the nlp group."""
     if not settings.comment_model_path:
         raise JobFailure("comment_model_not_configured")
     path = Path(settings.comment_model_path)
     if path.is_file():
         return load_sklearn_classifier(path)
+    if path.is_dir() and (path / HYBRID_MODEL_FILE).exists():
+        from ml.comments.hybrid_model import HybridClassifier, SentenceEncoder, ensure_encoder
+
+        return HybridClassifier.load(path, SentenceEncoder(ensure_encoder()))
     if path.is_dir():
         from ml.comments.onnx_model import XlmrOnnxClassifier
 

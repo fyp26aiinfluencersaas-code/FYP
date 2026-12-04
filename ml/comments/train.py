@@ -3,6 +3,8 @@
     uv run python -m ml.comments.train data/labels/comments.json --out data/models/comments
     # LLM labels to train on, human labels to test on:
     uv run python -m ml.comments.train data/labels/comments_llm.json --test data/labels/comments.json
+    # Character n-grams plus MiniLM embeddings (downloads the encoder once):
+    uv run --group nlp python -m ml.comments.train data/labels/comments.json --hybrid
 
 Writes the main model (`char_ngram.joblib`) and `report.json` with both models' held-out
 scores. The LLM zero-shot baseline is scored by apps/api/scripts/evaluate_zero_shot.py,
@@ -12,9 +14,11 @@ because it needs the budget-guarded LLM client. Never commit the export or the m
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from ml.comments.dataset import LabelledComment, from_label_studio, split_by_group
 from ml.comments.evaluate import EvaluationReport, evaluate
+from ml.comments.hybrid_model import Encoder, HybridClassifier, SentenceEncoder, ensure_encoder
 from ml.comments.models import CharNgramClassifier, EnglishOnlyBaseline
 
 MAIN_MODEL_FILE = "char_ngram.joblib"
@@ -32,8 +36,12 @@ def split(
 
 
 def train_and_report(
-    tasks: list[dict[str, object]], out: Path, test_tasks: list[dict[str, object]] | None = None
+    tasks: list[dict[str, object]],
+    out: Path,
+    test_tasks: list[dict[str, object]] | None = None,
+    encoder: Encoder | None = None,
 ) -> list[EvaluationReport]:
+    """With an encoder, the hybrid model is trained too and saved as the main model (hybrid.joblib)."""
     train, test = split(
         from_label_studio(tasks), from_label_studio(test_tasks) if test_tasks is not None else None
     )
@@ -42,11 +50,16 @@ def train_and_report(
     truth = [item.label.value for item in test]
     texts = [item.text for item in test]
     reports = []
-    for model in (CharNgramClassifier(), EnglishOnlyBaseline()):
+    models: list[Any] = [CharNgramClassifier(), EnglishOnlyBaseline()]
+    if encoder is not None:
+        models.append(HybridClassifier(encoder))
+    for model in models:
         model.fit(train)
         reports.append(evaluate(model.name, truth, [label.value for label in model.predict(texts)]))
-        if isinstance(model, CharNgramClassifier):
+        if isinstance(model, CharNgramClassifier) and encoder is None:
             model.save(out / MAIN_MODEL_FILE)
+        if isinstance(model, HybridClassifier):
+            model.save(out)
     summary = {
         "train_size": len(train),
         "test_size": len(test),
@@ -66,11 +79,15 @@ def main() -> None:
     arguments.add_argument("export", type=Path, help="Label Studio JSON export")
     arguments.add_argument("--out", type=Path, default=Path("data/models/comments"))
     arguments.add_argument("--test", type=Path, help="score on this export (human labels) instead")
+    arguments.add_argument(
+        "--hybrid", action="store_true", help="also train the n-gram + MiniLM model (nlp group)"
+    )
     args = arguments.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     tasks = json.loads(args.export.read_text(encoding="utf-8"))
     test = json.loads(args.test.read_text(encoding="utf-8")) if args.test else None
-    for report in train_and_report(tasks, args.out, test):
+    encoder = SentenceEncoder(ensure_encoder()) if args.hybrid else None
+    for report in train_and_report(tasks, args.out, test, encoder):
         print(f"{report.model}: macro F1 {report.macro_f1} ({report.macro_f1_low} to {report.macro_f1_high})")
 
 

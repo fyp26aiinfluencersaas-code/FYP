@@ -6,9 +6,15 @@ services:
     build:
       context: ..
       dockerfile: apps/api/Dockerfile
+      args:
+        # onnxruntime and tokenizers, for the comment classifier's MiniLM encoder.
+        UV_GROUPS: "--group nlp"
     command: ["celery", "-A", "app.workers.celery_app", "worker", "--queues", "default,ai", "--concurrency", "4", "-l", "info"]
     env_file: .env.prod
     restart: unless-stopped
+    volumes:
+      # The MiniLM encoder (about 120 MB) downloads once on the first comment sync and stays here.
+      - nlp_models:/srv/models
     depends_on:
       redis:
         condition: service_healthy
@@ -88,6 +94,7 @@ services:
 
 volumes:
   whisper_models:
+  nlp_models:
   redis_data:
   caddy_data:
   caddy_config:
