@@ -30,4 +30,6 @@ class Script(Base):
     angles: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     body: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     model_version: Mapped[str | None] = mapped_column(String(MODEL_VERSION_MAX_LENGTH), nullable=True)
+    # Any: an ml.scripts.schema.AudienceBrief, for scripts started from a comment theme. Null otherwise.
+    audience: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

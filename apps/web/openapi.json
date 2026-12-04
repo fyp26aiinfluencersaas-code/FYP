@@ -101,6 +101,40 @@
         "title": "Angle",
         "type": "object"
       },
+      "AudienceBrief": {
+        "description": "The viewers a script answers: one comment theme, copied when the script starts.\n\nA copy, because themes are rebuilt on every comment sync. `intent` is the theme's most\ncommon comment label, and it sets how the video talks to those viewers (FR-3.6).",
+        "properties": {
+          "comments": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Comments",
+            "type": "array"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/CommentLabel"
+          },
+          "size": {
+            "minimum": 1.0,
+            "title": "Size",
+            "type": "integer"
+          },
+          "theme": {
+            "title": "Theme",
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme",
+          "intent",
+          "size",
+          "comments"
+        ],
+        "title": "AudienceBrief",
+        "type": "object"
+      },
       "Beat": {
         "properties": {
           "description": {
@@ -1492,6 +1526,21 @@
         "title": "ScriptBeat",
         "type": "object"
       },
+      "ScriptFromThemeRequest": {
+        "description": "Everything else comes from the theme: topic, language, and the comments the script answers.",
+        "properties": {
+          "theme_id": {
+            "format": "uuid",
+            "title": "Theme Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme_id"
+        ],
+        "title": "ScriptFromThemeRequest",
+        "type": "object"
+      },
       "ScriptLanguage": {
         "enum": [
           "english",
@@ -1510,6 +1559,16 @@
             },
             "title": "Angles",
             "type": "array"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AudienceBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "body": {
             "items": {
@@ -3293,6 +3352,53 @@
         "summary": "Build Weekly Report",
         "tags": [
           "analytics"
+        ]
+      }
+    },
+    "/api/v1/scripts/from-theme": {
+      "post": {
+        "description": "A script that answers one comment theme. The best format is picked for the creator.",
+        "operationId": "generate_script_from_theme_api_v1_scripts_from_theme_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptFromThemeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generate Script From Theme",
+        "tags": [
+          "scripts"
         ]
       }
     },

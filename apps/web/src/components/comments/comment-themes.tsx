@@ -1,14 +1,45 @@
 "use client";
 
 import { Lightbulb, MessagesSquare, PenLine } from "lucide-react";
+import { useRouter } from "next/navigation";
 
-import { useCommentThemes } from "@/lib/api/hooks";
+import { useCommentThemes, useScriptFromTheme } from "@/lib/api/hooks";
 import type { CommentTheme } from "@/lib/api/types";
 import { COMMENT_LABEL } from "@/lib/utils/labels";
 import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { CardHeader, GlassCard } from "@/components/ui/card";
 import { EmptyState, LoadingBlock, QueryState } from "@/components/ui/states";
+
+/** Starts the script right away: the server takes the topic, format and language from the theme. */
+function ScriptItButton({ themeId }: { themeId: string }) {
+  const router = useRouter();
+  const start = useScriptFromTheme();
+
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-1">
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={start.isPending}
+        onClick={() =>
+          start.mutate(
+            { theme_id: themeId },
+            { onSuccess: ({ job_id }) => router.push(`/studio?job=${job_id}&theme=${themeId}`) },
+          )
+        }
+      >
+        <PenLine aria-hidden />
+        {start.isPending ? "Starting…" : "Script it"}
+      </Button>
+      {start.isError && (
+        <p role="alert" className="max-w-56 text-right text-xs text-danger">
+          {start.error.message}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function ThemeCard({ theme, rank }: { theme: CommentTheme; rank: number }) {
   const label = COMMENT_LABEL[theme.dominant_label];
@@ -36,10 +67,7 @@ function ThemeCard({ theme, rank }: { theme: CommentTheme; rank: number }) {
           <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
           {theme.idea}
         </p>
-        <ButtonLink href="/studio" size="sm" variant="secondary" className="shrink-0">
-          <PenLine aria-hidden />
-          Script it
-        </ButtonLink>
+        <ScriptItButton themeId={theme.id} />
       </div>
     </article>
   );

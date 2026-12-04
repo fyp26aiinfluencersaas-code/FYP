@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from ml.common.llm_json import LlmAnswerError, parse_json_answer
 from ml.dna.schema import DnaRecord
+from ml.scripts.audience import describe_audience
 from ml.scripts.schema import (
     ANGLE_COUNT,
     HOOK_COUNT,
@@ -24,7 +25,7 @@ from ml.scripts.schema import (
     ScriptRequest,
 )
 
-PROMPT_VERSION = "script-v1"
+PROMPT_VERSION = "script-v1.1"  # v1.1: a script can answer a comment theme
 MAX_OUTPUT_TOKENS = 2500
 RETRY_INSTRUCTION = "Return a corrected JSON object only."
 
@@ -47,6 +48,8 @@ its hook type, beats with timings, pacing and call to action.
 
 Follow the template's structure on the new topic. Never copy the template's words.
 Sound like the creator's own captions. Keep every line short enough to say in one breath.
+Sometimes the video answers the creator's viewers: you then also get some of their comments
+and what they want. Write for those viewers first, in the way their comments ask for.
 
 Return one JSON object with exactly these keys:
 - "hooks": {HOOK_COUNT} different opening lines, each {{"text": ...}}, first 3 seconds only.
@@ -95,6 +98,7 @@ def build_prompt(request: ScriptRequest) -> ScriptPrompt:
     creator = request.creator
     samples = "\n".join(f'- "{caption.strip()}"' for caption in creator.sample_captions if caption.strip())
     templates = "\n\n".join(describe_template(index, item) for index, item in enumerate(request.templates, 1))
+    audience = f"{describe_audience(request.audience)}\n\n" if request.audience else ""
     user = (
         f"Creator niche: {creator.niche}\n"
         f"Tone: {creator.tone}\n"
@@ -102,6 +106,7 @@ def build_prompt(request: ScriptRequest) -> ScriptPrompt:
         f"Language: {LANGUAGE_RULES[request.language]}\n"
         f"Some of the creator's own captions:\n{samples or '(none yet)'}\n\n"
         f"Topic: {request.topic}\n\n"
+        f"{audience}"
         f"{templates}"
     )
     return ScriptPrompt(system=SYSTEM_PROMPT, user=user)

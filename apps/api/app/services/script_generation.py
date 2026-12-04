@@ -25,7 +25,7 @@ from ml.scripts.generate import (
     ScriptPrompt,
     generate,
 )
-from ml.scripts.schema import CreatorVoice, ScriptLanguage, ScriptRequest
+from ml.scripts.schema import AudienceBrief, CreatorVoice, ScriptLanguage, ScriptRequest
 from ml.scripts.voice import pick_samples
 
 logger = logging.getLogger(__name__)
@@ -88,6 +88,7 @@ async def _request(session: AsyncSession, script: Script) -> ScriptRequest:
             ),
         ),
         templates=[DnaRecord.model_validate(template.record)],
+        audience=AudienceBrief.model_validate(script.audience) if script.audience else None,
     )
 
 

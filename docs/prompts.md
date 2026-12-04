@@ -124,9 +124,11 @@ Keep `temperature` 0, because this is analysis and not writing.
 
 ---
 
-## 2. Script (`ml/scripts/generate.py`, `script-v1`)
+## 2. Script (`ml/scripts/generate.py`, `script-v1.1`)
 
-### v1 system prompt
+v1.1 (2026-12-05) adds the two lines about viewers to the system prompt and the viewer section to the user message, for scripts started from a comment theme ("Script it" on the Comments page). Everything else is v1. The v2 below is still a proposal.
+
+### v1.1 system prompt
 
 ```
 You write short vertical video scripts (Instagram reels, under 60 s) for one creator.
@@ -136,6 +138,8 @@ its hook type, beats with timings, pacing and call to action.
 
 Follow the template's structure on the new topic. Never copy the template's words.
 Sound like the creator's own captions. Keep every line short enough to say in one breath.
+Sometimes the video answers the creator's viewers: you then also get some of their comments
+and what they want. Write for those viewers first, in the way their comments ask for.
 
 Return one JSON object with exactly these keys:
 - "hooks": 5 different opening lines, each {"text": ...}, first 3 seconds only.
@@ -147,7 +151,7 @@ Return one JSON object with exactly these keys:
 Return only the JSON object, with no other text.
 ```
 
-### v1 user message
+### v1.1 user message
 
 ```
 Creator niche: ...
@@ -159,6 +163,12 @@ Some of the creator's own captions:
 
 Topic: ...
 
+This video answers the creator's viewers. Theme: "..." (9 comments).   (only when started from a theme)
+Some of their comments:
+- "..."                                   (up to 5, word for word)
+What they want: <one intent rule, below>
+Speak to these viewers directly, and make every hook show the video answers them.
+
 Template 1: hook type question, 32 s long, 4.1 cuts per 10 s.
   Hook used: "..."
   Beats:
@@ -166,6 +176,19 @@ Template 1: hook type question, 32 s long, 4.1 cuts per 10 s.
   - Setup (3-9 s): ...
   Call to action: "..."
 ```
+
+For a script started from a comment theme (`POST /scripts/from-theme`, `ml/scripts/audience.py`), the server fills in the rest:
+
+- Topic: the theme's next-video idea.
+- Template: a saved template first, then the analysed reel that beat the creator's median views by most, then the newest.
+- Language: Mixed when the comments contain Urdu script or at least 15% Roman Urdu words, English otherwise.
+- Intent rule, from the theme's most common label:
+  - question: `They are asking questions. Answer the question plainly early on, then show how.`
+  - request: `They are asking for something. Give them exactly that, step by step, like a how-to.`
+  - objection: `They doubt it. Take the doubt seriously and answer it with proof or a demonstration. Never mock them.`
+  - complaint: `They are unhappy. Acknowledge the problem first, then show the fix. Stay calm, never defensive.`
+  - praise: `They liked it. Thank them in one line, then give them more of what they liked.`
+  - spam: `Treat them as general viewers.` (themes leave spam out, so this is only a fallback)
 
 The language rules are shared with the Variants prompt:
 

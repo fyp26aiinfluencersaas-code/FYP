@@ -509,6 +509,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scripts/from-theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Script From Theme
+         * @description A script that answers one comment theme. The best format is picked for the creator.
+         */
+        post: operations["generate_script_from_theme_api_v1_scripts_from_theme_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scripts/generate": {
         parameters: {
             query?: never;
@@ -652,6 +672,22 @@ export interface components {
             summary: string;
             /** Title */
             title: string;
+        };
+        /**
+         * AudienceBrief
+         * @description The viewers a script answers: one comment theme, copied when the script starts.
+         *
+         *     A copy, because themes are rebuilt on every comment sync. `intent` is the theme's most
+         *     common comment label, and it sets how the video talks to those viewers (FR-3.6).
+         */
+        AudienceBrief: {
+            /** Comments */
+            comments: string[];
+            intent: components["schemas"]["CommentLabel"];
+            /** Size */
+            size: number;
+            /** Theme */
+            theme: string;
         };
         /** Beat */
         Beat: {
@@ -1159,6 +1195,17 @@ export interface components {
             shot: string;
         };
         /**
+         * ScriptFromThemeRequest
+         * @description Everything else comes from the theme: topic, language, and the comments the script answers.
+         */
+        ScriptFromThemeRequest: {
+            /**
+             * Theme Id
+             * Format: uuid
+             */
+            theme_id: string;
+        };
+        /**
          * ScriptLanguage
          * @enum {string}
          */
@@ -1170,6 +1217,7 @@ export interface components {
         ScriptOut: {
             /** Angles */
             angles: components["schemas"]["Angle"][];
+            audience?: components["schemas"]["AudienceBrief"] | null;
             /** Body */
             body: components["schemas"]["ScriptBeat"][];
             /** Hooks */
@@ -2159,6 +2207,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+        };
+    };
+    generate_script_from_theme_api_v1_scripts_from_theme_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptFromThemeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

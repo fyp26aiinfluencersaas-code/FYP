@@ -78,7 +78,7 @@ All under `/api/v1`. Auth: `Authorization: Bearer <Supabase JWT>`.
 | Instagram | `GET /instagram/connect` (authorize URL), `POST /instagram/callback` (the web app's `/connect/instagram` page forwards `code` and `state`; starts the import job), `DELETE /instagram/account`, `POST /instagram/import` (job) |
 | Reels | `GET /reels`, `POST /reels/reference` (presigned upload URL for a reference file), `DELETE /reels/{id}`, `GET /reels/{id}/metrics` (Phase 3) |
 | DNA | `POST /dna/analyse {reel_id}` (job), `GET /dna`, `GET /dna/{id}`, `POST /dna/{id}/save-template`, `GET /dna/clusters` (Phase 2) |
-| Scripts | `POST /scripts/generate` (job), `GET /scripts/{id}`, `POST /hooks/score` (Phase 2) |
+| Scripts | `POST /scripts/generate` (job), `POST /scripts/from-theme` (job: topic, format and language from a comment theme), `GET /scripts/{id}`, `POST /hooks/score` (Phase 2) |
 | Editing | `POST /videos/upload-url`, `POST /videos/{id}/edit` (job), `GET /videos/{id}/edit/{job_id}` |
 | Variants | `POST /experiments` (create variants), `POST /experiments/{id}/publish` (job), `GET /experiments/{id}`, `POST /experiments/{id}/share-winner` |
 | Comments | `GET /comments/themes`, `GET /comments/summary`, `POST /comments/sync` (job) |
