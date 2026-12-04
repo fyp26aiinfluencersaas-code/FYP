@@ -25,13 +25,21 @@ def week_start(day: date) -> date:
 
 async def build_for_user(session: AsyncSession, user_id: UUID, now: datetime | None = None) -> WeeklyReport:
     when = now or datetime.now(UTC)
-    monday = week_start(when.date())
-    since = datetime(monday.year, monday.month, monday.day, tzinfo=UTC) - timedelta(days=7)
+    # The last full week, Monday to Sunday. A report built mid-week leaves out this week's reels,
+    # so it matches the week its label names.
+    report_week = week_start(when.date()) - timedelta(days=7)
+    since = datetime(report_week.year, report_week.month, report_week.day, tzinfo=UTC)
+    until = since + timedelta(days=7)
     reels = (
         await session.execute(
             select(Reel, DnaRecordRow.hook_type)
             .outerjoin(DnaRecordRow, DnaRecordRow.reel_id == Reel.id)
-            .where(Reel.user_id == user_id, Reel.source == ReelSource.OWN, Reel.posted_at >= since)
+            .where(
+                Reel.user_id == user_id,
+                Reel.source == ReelSource.OWN,
+                Reel.posted_at >= since,
+                Reel.posted_at < until,
+            )
         )
     ).all()
     themes = (
@@ -51,12 +59,11 @@ async def build_for_user(session: AsyncSession, user_id: UUID, now: datetime | N
         if (tests := b.alpha + b.beta - PRIOR_ALPHA - PRIOR_BETA) >= MIN_TESTS_FOR_HINT
     ]
     content: WeeklyReportContent = build_report(
-        week_start=(monday - timedelta(days=7)).isoformat(),
+        week_start=report_week.isoformat(),
         reels=[ReelResult(r.title, kind, r.views, r.outlier_score) for r, kind in reels],
         themes=[ThemeSummary(t.theme, t.idea, t.size) for t in themes],
         hints=hints,
     )
-    report_week = monday - timedelta(days=7)
     existing = (
         await session.execute(
             select(WeeklyReport).where(

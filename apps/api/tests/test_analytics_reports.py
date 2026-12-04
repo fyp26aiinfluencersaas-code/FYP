@@ -175,6 +175,42 @@ def test_report_is_built_and_rebuilding_replaces_it(
     assert body["week_start"] == (reports.week_start(NOW.date()) - timedelta(days=7)).isoformat()
 
 
+def test_report_counts_only_the_week_it_names(
+    client: TestClient, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    friday = datetime(2026, 12, 4, 12, tzinfo=UTC)  # the report is for Monday 23 to Sunday 29 November
+
+    async def seed_and_build() -> None:
+        async with factory() as session:
+            posted = {
+                "Sunday before": datetime(2026, 11, 22, 23, 59, tzinfo=UTC),
+                "Monday": datetime(2026, 11, 23, tzinfo=UTC),
+                "Sunday night": datetime(2026, 11, 29, 23, 59, tzinfo=UTC),
+                "This week": datetime(2026, 11, 30, tzinfo=UTC),
+            }
+            for index, (title, when) in enumerate(posted.items()):
+                session.add(
+                    Reel(
+                        user_id=USER_A.id,
+                        source=ReelSource.OWN,
+                        title=title,
+                        ig_media_id=f"w{index}",
+                        posted_at=when,
+                        views=1000,
+                        outlier_score=1.5,
+                    )
+                )
+            await session.commit()
+            await reports.build_for_user(session, USER_A.id, friday)
+
+    asyncio.run(seed_and_build())
+    body = client.get("/api/v1/reports/weekly", headers=A).json()
+
+    assert body["week_start"] == "2026-11-23"
+    assert body["headline"].startswith("2 reels this week")
+    assert sorted(item["title"] for item in body["wins"]) == ["Monday", "Sunday night"]
+
+
 def test_report_endpoint_queues_a_job(client: TestClient, queue: FakeQueue) -> None:
     response = client.post("/api/v1/reports/weekly", headers=A)
 

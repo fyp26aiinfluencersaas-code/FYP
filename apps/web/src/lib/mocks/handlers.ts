@@ -294,8 +294,11 @@ export const handlers = [
   http.post(`${API}/comments/sync`, () => startJob("comments.sync", JOB_DURATION_MS.commentSync, { synced: 48 })),
 
   http.get(`${API}/reports/weekly`, () => {
-    const empty = readMockScenario() === "empty";
-    return respond(empty ? { ...weeklyReportFixture, wins: [], losses: [], themes: [], ideas: [] } : weeklyReportFixture);
+    if (readMockScenario() === "empty") {
+      // A new account has no report until the first Monday or "Build it now".
+      return HttpResponse.json(errorBody("report_not_ready", "No weekly report yet. The first one arrives on Monday."), { status: 404 });
+    }
+    return respond(weeklyReportFixture);
   }),
 
   http.post(`${API}/reports/weekly`, () => startJob("reports.weekly", JOB_DURATION_MS.report, { report_id: "rep_mock" })),
