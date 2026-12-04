@@ -208,6 +208,21 @@ def test_a_reel_without_insights_keeps_null_metrics(factory: async_sessionmaker[
     assert (missing.views, missing.outlier_score) == (None, None)
 
 
+def test_comments_without_text_are_skipped(factory: async_sessionmaker[AsyncSession]) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        media_id, _, kind = request.url.path.removeprefix("/v26.0/").partition("/")
+        if kind == "comments":
+            # Meta leaves "text" out for some comments, for example a GIF reply.
+            gif, words = {"id": f"{media_id}-gif"}, {"id": f"{media_id}-c1", "text": "Kya baat"}
+            return httpx.Response(200, json={"data": [gif, words]})
+        return instagram(request)
+
+    job = _run(factory, asyncio.run(_setup(factory)), route)
+
+    assert (job.status, job.result) == (JobStatus.DONE, {"reels": 6, "comments": 6})
+    assert _count(factory, Comment) == 6
+
+
 def test_outlier_scores_compare_with_the_accounts_median(factory: async_sessionmaker[AsyncSession]) -> None:
     _run(factory, asyncio.run(_setup(factory)))
 

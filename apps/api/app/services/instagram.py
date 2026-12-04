@@ -74,7 +74,7 @@ class Media(BaseModel):
 
 class Comment(BaseModel):
     id: str
-    text: str
+    text: str = ""  # Meta leaves text out for some comments, such as GIF or sticker-only ones
     timestamp: str | None = None
 
 
