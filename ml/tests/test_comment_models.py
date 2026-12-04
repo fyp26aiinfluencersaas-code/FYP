@@ -10,7 +10,7 @@ from ml.comments.evaluate import evaluate
 from ml.comments.labels import CommentLabel
 from ml.comments.models import CharNgramClassifier, EnglishOnlyBaseline, load_sklearn_classifier
 from ml.comments.normalise import normalise
-from ml.comments.train import train_and_report
+from ml.comments.train import split, train_and_report
 from ml.comments.zero_shot import classify, parse_labels
 
 # Small synthetic set: a few clear examples per label, in English and Roman Urdu.
@@ -213,3 +213,17 @@ def test_zero_shot_batches_and_survives_a_bad_batch() -> None:
     assert len(calls) == 2
     assert labels[:25] == [CommentLabel.PRAISE] * 25
     assert labels[25:] == [None] * 5
+
+
+def _comment(reel: str, number: int) -> LabelledComment:
+    return LabelledComment(str(number), f"text {number}", CommentLabel.PRAISE, None, reel)
+
+
+def test_a_separate_test_set_takes_its_reels_out_of_training() -> None:
+    llm_labelled = [_comment("reel-1", 1), _comment("reel-2", 2), _comment("reel-3", 3)]
+    human_labelled = [_comment("reel-2", 4)]
+
+    train, test = split(llm_labelled, human_labelled)
+
+    assert [item.group for item in train] == ["reel-1", "reel-3"]
+    assert test == human_labelled

@@ -1,6 +1,8 @@
 """Trains and evaluates the CPU comment models on a Label Studio export.
 
     uv run python -m ml.comments.train data/labels/comments.json --out data/models/comments
+    # LLM labels to train on, human labels to test on:
+    uv run python -m ml.comments.train data/labels/comments_llm.json --test data/labels/comments.json
 
 Writes the main model (`char_ngram.joblib`) and `report.json` with both models' held-out
 scores. The LLM zero-shot baseline is scored by apps/api/scripts/evaluate_zero_shot.py,
@@ -11,7 +13,7 @@ import argparse
 import json
 from pathlib import Path
 
-from ml.comments.dataset import from_label_studio, split_by_group
+from ml.comments.dataset import LabelledComment, from_label_studio, split_by_group
 from ml.comments.evaluate import EvaluationReport, evaluate
 from ml.comments.models import CharNgramClassifier, EnglishOnlyBaseline
 
@@ -19,9 +21,22 @@ MAIN_MODEL_FILE = "char_ngram.joblib"
 REPORT_FILE = "report.json"
 
 
-def train_and_report(tasks: list[dict[str, object]], out: Path) -> list[EvaluationReport]:
-    items = from_label_studio(tasks)
-    train, test = split_by_group(items)
+def split(
+    items: list[LabelledComment], test_items: list[LabelledComment] | None
+) -> tuple[list[LabelledComment], list[LabelledComment]]:
+    """Held out by reel. With a separate test set, every reel in it leaves the training data."""
+    if test_items is None:
+        return split_by_group(items)
+    test_reels = {item.group for item in test_items}
+    return [item for item in items if item.group not in test_reels], test_items
+
+
+def train_and_report(
+    tasks: list[dict[str, object]], out: Path, test_tasks: list[dict[str, object]] | None = None
+) -> list[EvaluationReport]:
+    train, test = split(
+        from_label_studio(tasks), from_label_studio(test_tasks) if test_tasks is not None else None
+    )
     if not train or not test:
         raise SystemExit("Too few labelled comments to split into train and test")
     truth = [item.label.value for item in test]
@@ -35,7 +50,11 @@ def train_and_report(tasks: list[dict[str, object]], out: Path) -> list[Evaluati
     summary = {
         "train_size": len(train),
         "test_size": len(test),
-        "split": "by reel, sha256 bucket, seed v1, 20% test",
+        "split": (
+            "by reel, sha256 bucket, seed v1, 20% test"
+            if test_tasks is None
+            else "separate test export; its reels removed from training"
+        ),
         "reports": [report.model_dump() for report in reports],
     }
     (out / REPORT_FILE).write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -46,10 +65,12 @@ def main() -> None:
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("export", type=Path, help="Label Studio JSON export")
     arguments.add_argument("--out", type=Path, default=Path("data/models/comments"))
+    arguments.add_argument("--test", type=Path, help="score on this export (human labels) instead")
     args = arguments.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     tasks = json.loads(args.export.read_text(encoding="utf-8"))
-    for report in train_and_report(tasks, args.out):
+    test = json.loads(args.test.read_text(encoding="utf-8")) if args.test else None
+    for report in train_and_report(tasks, args.out, test):
         print(f"{report.model}: macro F1 {report.macro_f1} ({report.macro_f1_low} to {report.macro_f1_high})")
 
 

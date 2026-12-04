@@ -26,6 +26,7 @@ COMMENT_TEXT = re.compile(r"latestComments/(\d+)/text")
 URDU_SCRIPT = re.compile(r"[؀-ۿ]")
 WORD = re.compile(r"\w")
 MENTION = re.compile(r"@[A-Za-z0-9_.]+")
+PROFILE = re.compile(r"instagram\.com/([^/?#]+)")
 EMOJI_ONLY_SHARE = 0.10
 COLUMNS = ["comment_id", "reel_id", "labeller", "text", "label", "language", "unsure"]
 
@@ -43,15 +44,25 @@ def _language_guess(text: str) -> str:
     return ""
 
 
+def _own(owner: str | None, input_url: str | None) -> bool:
+    """Posted by the scraped (consenting) creator, not a collab owned by another account."""
+    match = PROFILE.search(input_url or "")
+    return not match or (owner or "").lower() == match.group(1).lower()
+
+
 def _raw_comments(path: Path) -> Iterator[tuple[str, str]]:
     """(reel shortCode, comment text) from a CSV (flattened columns) or JSON (nested) export."""
     if path.suffix == ".json":
         for post in json.loads(path.read_text(encoding="utf-8-sig")):
+            if "shortCode" not in post or not _own(post.get("ownerUsername"), post.get("inputUrl")):
+                continue
             for comment in post.get("latestComments") or []:
                 yield post["shortCode"], comment.get("text") or ""
         return
     with path.open(newline="", encoding="utf-8-sig") as file:
         for row in csv.DictReader(file):
+            if not _own(row.get("ownerUsername"), row.get("inputUrl")):
+                continue
             for column, value in row.items():
                 if COMMENT_TEXT.fullmatch(column or ""):
                     yield row["shortCode"], value or ""
