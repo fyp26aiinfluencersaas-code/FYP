@@ -15,15 +15,17 @@ import { JobProgress } from "@/components/ui/job-progress";
 import { CardHeader, GlassCard } from "@/components/ui/card";
 import { EmptyState, LoadingBlock, QueryState } from "@/components/ui/states";
 
-function OutcomeList({ title, items, icon: Icon, tone }: {
+function OutcomeList({ title, items, icon: Icon, tone, none }: {
   title: string;
   items: WeeklyReport["wins"];
   icon: LucideIcon;
   tone: "success" | "danger";
+  none: string;
 }) {
   return (
     <GlassCard>
       <CardHeader title={title} />
+      {items.length === 0 && <p className="text-sm text-muted">{none}</p>}
       <ul className="space-y-3">
         {items.map((item) => (
           <li key={item.title} className="glass-inset flex gap-3 p-4">
@@ -47,21 +49,31 @@ function ReportBody({ report }: { report: WeeklyReport }) {
       <GlassCard className="bg-gradient-to-br from-accent/15 to-transparent">
         <p className="text-xs font-medium tracking-wider text-accent uppercase">Week of {formatShortDate(report.week_start)}</p>
         <p className="mt-2 text-xl font-semibold sm:text-2xl">{report.headline}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <MessagesSquare aria-hidden className="size-4 text-subtle" />
-          {report.themes.map((theme) => (
-            <Badge key={theme}>{theme}</Badge>
-          ))}
-        </div>
+        {report.themes.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <MessagesSquare aria-hidden className="size-4 text-subtle" />
+            {report.themes.map((theme) => (
+              <Badge key={theme}>{theme}</Badge>
+            ))}
+          </div>
+        )}
       </GlassCard>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <OutcomeList title="Wins" items={report.wins} icon={TrendingUp} tone="success" />
-        <OutcomeList title="Losses" items={report.losses} icon={TrendingDown} tone="danger" />
-      </div>
+      {/* A week with no new reels has nothing to compare. The headline already says so. */}
+      {(report.wins.length > 0 || report.losses.length > 0) && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <OutcomeList title="Wins" items={report.wins} icon={TrendingUp} tone="success" none="No reel beat your usual views." />
+          <OutcomeList title="Losses" items={report.losses} icon={TrendingDown} tone="danger" none="No reel fell below your usual views." />
+        </div>
+      )}
 
       <GlassCard>
-        <CardHeader title="5 ideas for next week" description="Ranked by expected impact for your account" />
+        <CardHeader title="Ideas for next week" description="From what your comments ask for and what won your Trial Reel tests" />
+        {report.ideas.length === 0 ? (
+          <p className="text-sm text-muted">
+            No ideas yet. They come from comment themes and from Trial Reel tests that have finished. Sync comments or run a variant test to get them.
+          </p>
+        ) : (
         <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {report.ideas.map((idea, index) => (
             <li key={idea.title} className="glass-inset flex flex-col gap-3 p-4">
@@ -82,6 +94,7 @@ function ReportBody({ report }: { report: WeeklyReport }) {
             </li>
           ))}
         </ol>
+        )}
       </GlassCard>
     </div>
   );
@@ -98,7 +111,7 @@ function BuildReport() {
   }, [done, queryClient]);
 
   if (build.data) {
-    return <JobProgress label="Building this week's report" job={job.data} requestError={job.error} onRetry={() => build.mutate()} />;
+    return <JobProgress label="Building last week's report" job={job.data} requestError={job.error} onRetry={() => build.mutate()} />;
   }
   return (
     <Button variant="secondary" onClick={() => build.mutate()} disabled={build.isPending}>
@@ -126,8 +139,6 @@ export function WeeklyReportView() {
     <QueryState
       query={report}
       loading={<GlassCard><LoadingBlock label="Loading weekly report" /></GlassCard>}
-      isEmpty={(data) => data.wins.length === 0 && data.losses.length === 0 && data.ideas.length === 0}
-      empty={FIRST_REPORT}
     >
       {(data) => <ReportBody report={data} />}
     </QueryState>
