@@ -4,7 +4,7 @@ Single source of truth for status. Update it in the same PR that finishes a task
 
 Start date: set when the team agrees (week 1 begins).
 Current phase: Phase 0, Spikes and prototype.
-Last updated: 2026-11-16
+Last updated: 2026-12-04
 
 Status values: `todo`, `doing`, `blocked`, `done`.
 
@@ -32,7 +32,7 @@ Status values: `todo`, `doing`, `blocked`, `done`.
 |---|---|---|---|---|
 | P1-01 | Auth with Supabase, backend JWT verification | Backend | doing | Backend JWKS check merged. Web sign-in in #12. Needs a Supabase project with asymmetric keys to try live |
 | P1-02 | Onboarding API and real screens | Frontend | doing | `/me` endpoints merged. Real screens, disconnect and delete account in #13 |
-| P1-03 | Instagram connect and reel import jobs | Backend | doing | Celery (#2), connect with encrypted tokens (#6), import job, `GET /reels`, token refresh (#7). Needs a real account run |
+| P1-03 | Instagram connect and reel import jobs | Backend | doing | Celery (#2), connect with encrypted tokens (#6), import job, `GET /reels`, token refresh (#7). Real account run on 2026-12-04: 50 reels and 287 comments |
 | P1-04 | DNA extractor v1 in `ml/` and worker | ML video | doing | Extractor and outlier score (#5), R2 upload (#8), `dna.analyse` worker and endpoints (#9). OCR for overlays not wired |
 | P1-05 | DNA screens wired to real API | Frontend | doing | Generated types (#11), upload and library on the real API (#13) |
 | P1-06 | Script generation v1 with DNA grounding | ML NLP | doing | `ml/scripts` and `/scripts` endpoints (#10). Needs a provider, then the 5-script rubric check |
@@ -124,6 +124,7 @@ Add one line per working session: date, who, what was done, what is next.
 
 | Date | Who | Done | Next |
 |---|---|---|---|
+| 2026-12-04 | Claude | First real import through the app with Unified Login (one creator account, new Meta app): 50 reels and 287 comments. The import failed when Meta returned a comment without `text` (GIF or sticker-only replies). Such comments are now skipped; test added | Classify the imported comments (P2-02) |
 | 2026-12-04 | Claude | Comment classifier, round 2. Claude relabelled Nemotron's 2,250 comments so all 4,000 follow one reading of the guideline (agreement with Nemotron 86.4%, kappa 0.70). Letters only, consistent labels: accuracy 73.1%, macro F1 0.536. Tuning C and class weights by grouped 5-fold CV on training reels gained nothing (0.500 to 0.504). Added multilingual MiniLM sentence embeddings (ONNX, CPU, nlp group) next to the n-grams; chosen by CV, scored once on held-out reels: accuracy 78.2%, macro F1 0.563 (0.503 to 0.619). Shipped in `ml/models/comments` (hybrid.joblib, no text); the worker downloads the pinned encoder once, so the main worker builds with `--group nlp` and keeps a model volume. Still LLM labels, not human. Colab GPU was unavailable for XLM-R on the first try | XLM-R fine-tune on Colab; human test set |
 | 2026-12-04 | Claude | Finished LLM labelling (4,000 comments from 2,135 reels: 2,250 Nemotron, 1,750 Claude). The comment model now uses hashed character n-grams, so the saved file holds no comment text (test added); on the same split it scores as the vocabulary version did (macro F1 0.514, CI 0.468 to 0.560, against 0.517). English-only baseline 0.396 (0.355 to 0.435). Shipped models are in `ml/models/` (hook scorer from the 55-creator run, comment model), so the image carries them; prod example paths point there | Human-labelled test set for the comment model |
 | 2026-12-04 | Claude | Comment classifier trained on LLM labels (no human labels yet): 3,150 comments from 1,680 reels of consenting creators, 1,400 labelled by Nemotron (free OpenRouter) and 1,750 by Claude in session, both from the label guideline. Split by reel, 626 held out. Macro F1 against those LLM labels (95% CI): char n-gram 0.524 (0.464 to 0.582), English-only baseline 0.368 (0.325 to 0.413). Per class: question 0.77, praise 0.84, request 0.46, spam 0.47, complaint 0.33, objection 0.26. This measures agreement with LLM labels, not accuracy. The two labellers differ (Claude tagged one-word reply triggers like 'Link' as request: 11% request against Nemotron's 4%). COMMENT_MODEL_PATH set locally. `ml.comments.train --test` scores on a separate human export | Label about 300 comments by hand as the test set, report macro F1 on it. Measure Claude/Nemotron agreement on a shared sample |

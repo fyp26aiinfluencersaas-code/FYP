@@ -84,6 +84,7 @@ async def _upsert_comments(
     known = set(
         (await session.execute(select(Comment.ig_comment_id).where(Comment.reel_id == reel.id))).scalars()
     )
+    comments = [comment for comment in comments if comment.text.strip()]  # nothing to classify without words
     for comment in comments:
         if comment.id not in known:
             session.add(
