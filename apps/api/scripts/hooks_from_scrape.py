@@ -1,7 +1,7 @@
 # /// script
 # requires-python = "==3.12.*"
 # ///
-"""Builds the hook scorer dataset from an Apify reels export (consenting creators only).
+"""Builds the hook scorer dataset from Apify reels exports (consenting creators only).
 
     # 1. Save the first seconds of each reel's audio. Instagram's links expire within days.
     uv run python apps/api/scripts/hooks_from_scrape.py fetch data/daniwork/apify_reels.json
@@ -40,12 +40,27 @@ REFINE_LANGUAGES = {"ur", "hi"}
 CREATOR_HASH_LENGTH = 12
 
 
+def _profile(url: str | None) -> str:
+    """The account a reel was scraped from: instagram.com/<name>."""
+    match = re.search(r"instagram\.com/([^/?#]+)", url or "")
+    return match.group(1).lower() if match else ""
+
+
+def _own(item: dict[str, Any]) -> bool:
+    """Posted by the scraped creator. A collab shows on their profile but belongs to another
+    account, which has no consent and no baseline. Paid partnerships carry bought views."""
+    scraped = _profile(item.get("inputUrl"))
+    return (not scraped or item["ownerUsername"].lower() == scraped) and not item.get("paidPartnership")
+
+
 def _settled(items: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
     return [
         item
         for item in items
-        if item.get("productType") == "clips"
+        if "error" not in item
+        and item.get("productType") == "clips"
         and item.get("videoPlayCount") is not None
+        and _own(item)
         and datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00")) <= now - MIN_AGE
     ]
 
@@ -260,7 +275,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     arguments.add_argument("step", choices=["fetch", "build"])
-    arguments.add_argument("reels", type=Path, help="Apify reels JSON export")
+    arguments.add_argument("reels", type=Path, nargs="+", help="Apify reels JSON exports")
     arguments.add_argument("--out", type=Path, default=Path("data/hooks.jsonl"))
     arguments.add_argument("--model", default="small", help="Whisper size")
     arguments.add_argument(
@@ -274,7 +289,11 @@ def main() -> None:
     args = arguments.parse_args()
 
     as_of = datetime.fromisoformat(args.as_of).replace(tzinfo=UTC)
-    items = _settled(json.loads(args.reels.read_text(encoding="utf-8")), as_of)
+    by_code: dict[str, dict[str, Any]] = {}
+    for path in args.reels:  # a reel in two scrapes counts once, with its newer numbers
+        for item in json.loads(path.read_text(encoding="utf-8")):
+            by_code[item.get("shortCode") or f"error-{len(by_code)}"] = item
+    items = _settled(list(by_code.values()), as_of)
     print(f"Reels posted at least 7 days before {args.as_of}")
     counts: dict[str, int] = defaultdict(int)
     for item in items:
