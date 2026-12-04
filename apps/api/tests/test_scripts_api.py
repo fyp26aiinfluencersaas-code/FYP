@@ -9,7 +9,7 @@ import pytest
 from app.core.settings import LlmProviderName, Settings
 from app.models.dna import DnaRecordRow
 from app.models.job import Job, JobStatus
-from app.models.reel import Reel, ReelSource
+from app.models.reel import Comment, CommentTheme, Reel, ReelSource
 from app.models.script import Script
 from app.services.script_generation import make_generate_handler
 from app.workers.runner import TransientJobError, run_job
@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from tests.support import USER_A, FakeQueue, bearer
+from tests.support import USER_A, USER_B, FakeQueue, bearer
 
 from ml.dna.schema import Beat, DnaRecord, HookType, ReelSignals
 
@@ -152,7 +152,7 @@ def test_generation_end_to_end(
     assert len(script["hooks"]) == 5
     assert script["hooks"][0] == {"text": "Hook 0", "score": None, "top_factors": []}
     assert [beat["beat"] for beat in script["body"]] == ["Hook", "Body", "CTA"]
-    assert script["model_version"] == "openai_compatible:test-model/script-v1"
+    assert script["model_version"] == "openai_compatible:test-model/script-v1.1"
     prompt = route.seen[0]["messages"][1]["content"]
     assert (
         "Lahore street food" in prompt
@@ -226,3 +226,142 @@ def test_bad_answers_fail_with_a_code(client: TestClient, factory: async_session
 
 def test_unknown_script_is_404(client: TestClient) -> None:
     assert client.get("/api/v1/scripts/00000000-0000-4000-8000-000000000000", headers=A).status_code == 404
+
+
+async def _format(
+    factory: async_sessionmaker[AsyncSession],
+    outlier: float | None,
+    *,
+    saved: bool = False,
+    user: UUID = USER_A.id,
+) -> UUID:
+    """A DNA record of an own reel with the given outlier score."""
+    async with factory() as session:
+        reel = Reel(
+            user_id=user, source=ReelSource.OWN, title="own", ig_media_id=str(outlier), outlier_score=outlier
+        )
+        session.add(reel)
+        await session.flush()
+        row = DnaRecordRow(
+            user_id=user,
+            reel_id=reel.id,
+            schema_version="1.0",
+            hook_type="list",
+            hook_text=RECORD.hook_text,
+            pacing_cuts_per_10s=0.5,
+            length_s=20,
+            cta="Save this",
+            transcript="",
+            record=RECORD.model_dump(mode="json"),
+            model_version=RECORD.model_version,
+            is_template=saved,
+        )
+        session.add(row)
+        await session.commit()
+        return row.id
+
+
+THEME_COMMENTS = ["Bhai captions kaise remove karein?", "Please make a video on this"]
+
+
+async def _theme(factory: async_sessionmaker[AsyncSession]) -> UUID:
+    async with factory() as session:
+        reel = Reel(user_id=USER_A.id, source=ReelSource.OWN, title="captions", ig_media_id="c1")
+        session.add(reel)
+        await session.flush()
+        comments = [
+            Comment(user_id=USER_A.id, reel_id=reel.id, ig_comment_id=f"c{n}", text=text, label="request")
+            for n, text in enumerate(THEME_COMMENTS)
+        ]
+        session.add_all(comments)
+        await session.flush()
+        theme = CommentTheme(
+            user_id=USER_A.id,
+            theme="Removing hardcoded captions",
+            size=9,
+            dominant_label="request",
+            example_comment_ids=[str(comment.id) for comment in comments],
+            idea="Show how to remove hardcoded captions with AI",
+            model_version="m",
+        )
+        session.add(theme)
+        await session.commit()
+        return theme.id
+
+
+def _from_theme(client: TestClient, theme_id: UUID, headers: dict[str, str] = A) -> httpx2.Response:
+    return client.post("/api/v1/scripts/from-theme", json={"theme_id": str(theme_id)}, headers=headers)
+
+
+def test_a_theme_becomes_a_script_in_one_click(
+    client: TestClient, queue: FakeQueue, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    client.put("/api/v1/me/profile", json=PROFILE, headers=A)
+    asyncio.run(_format(factory, None))  # no views yet, so no outlier score
+    asyncio.run(_format(factory, 0.8))
+    best = asyncio.run(_format(factory, 2.1))
+    theme_id = asyncio.run(_theme(factory))
+
+    started = _from_theme(client, theme_id)
+    job_id = UUID(started.json()["job_id"])
+    route = llm_route()
+    job = _run(factory, job_id, route)
+    script = client.get(f"/api/v1/scripts/{job.result['script_id']}", headers=A).json()  # type: ignore[index]
+
+    assert started.status_code == 202
+    assert queue.sent == [(TaskName.SCRIPTS_GENERATE, job_id)]
+    assert script["template_id"] == str(best)
+    assert script["topic"] == "Show how to remove hardcoded captions with AI"
+    assert script["language"] == "mixed"  # the comments are in Roman Urdu
+    assert script["audience"] == {
+        "theme": "Removing hardcoded captions",
+        "intent": "request",
+        "size": 9,
+        "comments": THEME_COMMENTS,
+    }
+    prompt = route.seen[0]["messages"][1]["content"]
+    assert '- "Bhai captions kaise remove karein?"' in prompt and "step by step, like a how-to" in prompt
+
+
+def test_a_saved_template_comes_before_a_better_reel(
+    client: TestClient, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    client.put("/api/v1/me/profile", json=PROFILE, headers=A)
+    asyncio.run(_format(factory, 2.1))
+    saved = asyncio.run(_format(factory, None, saved=True))
+    theme_id = asyncio.run(_theme(factory))
+
+    _from_theme(client, theme_id)
+
+    assert asyncio.run(_template_of_script(factory)) == saved
+
+
+async def _template_of_script(factory: async_sessionmaker[AsyncSession]) -> UUID:
+    async with factory() as session:
+        return (await session.execute(select(Script.template_id))).scalar_one()
+
+
+def test_someone_elses_theme_is_not_found(
+    client: TestClient, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    theme_id = asyncio.run(_theme(factory))
+    client.put("/api/v1/me/profile", json=PROFILE, headers=bearer("token-b"))
+    asyncio.run(_format(factory, 1.0, user=USER_B.id))
+
+    response = _from_theme(client, theme_id, headers=bearer("token-b"))
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "theme_not_found"
+
+
+def test_a_theme_needs_an_analysed_reel_first(
+    client: TestClient, queue: FakeQueue, factory: async_sessionmaker[AsyncSession]
+) -> None:
+    client.put("/api/v1/me/profile", json=PROFILE, headers=A)
+    theme_id = asyncio.run(_theme(factory))
+
+    response = _from_theme(client, theme_id)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "no_formats"
+    assert queue.sent == []

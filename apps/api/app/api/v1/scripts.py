@@ -5,7 +5,7 @@ from fastapi import APIRouter, status
 from app.core.security import CurrentUserDependency
 from app.db.session import SessionDependency
 from app.schemas.jobs import JobAccepted
-from app.schemas.scripts import GenerateScriptRequest, ScriptOut
+from app.schemas.scripts import GenerateScriptRequest, ScriptFromThemeRequest, ScriptOut
 from app.services import jobs, scripts
 from app.services.hook_scoring import HookScoreRequest
 from app.workers.queue import JobQueueDependency
@@ -23,6 +23,18 @@ async def generate_script(
 ) -> JobAccepted:
     """Poll the job. When done, its result holds `script_id`."""
     job = await scripts.start_generation(session, queue, identity.id, request)
+    return JobAccepted(job_id=job.id)
+
+
+@router.post("/scripts/from-theme", status_code=status.HTTP_202_ACCEPTED)
+async def generate_script_from_theme(
+    request: ScriptFromThemeRequest,
+    identity: CurrentUserDependency,
+    session: SessionDependency,
+    queue: JobQueueDependency,
+) -> JobAccepted:
+    """A script that answers one comment theme. The best format is picked for the creator."""
+    job = await scripts.start_from_theme(session, queue, identity.id, request.theme_id)
     return JobAccepted(job_id=job.id)
 
 

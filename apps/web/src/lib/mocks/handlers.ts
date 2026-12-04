@@ -6,6 +6,7 @@ import type {
   Experiment,
   DnaRecord,
   GenerateScriptRequest,
+  ScriptFromThemeRequest,
   InstagramConnected,
   Job,
   Me,
@@ -237,6 +238,21 @@ export const handlers = [
     const input = (await request.json()) as GenerateScriptRequest;
     const scriptId = nextId("scr");
     scripts.set(scriptId, buildScript(scriptId, input.template_id, input.topic, input.language));
+    return startJob("scripts.generate", JOB_DURATION_MS.script, { script_id: scriptId });
+  }),
+
+  http.post(`${API}/scripts/from-theme`, async ({ request }) => {
+    const input = (await request.json()) as ScriptFromThemeRequest;
+    const theme = commentThemesFixture.find((item) => item.id === input.theme_id);
+    if (!theme) {
+      return HttpResponse.json(errorBody("theme_not_found", "This theme is gone. Pick one from the current list."), { status: 404 });
+    }
+    const scriptId = nextId("scr");
+    const template = dnaRecords.find((record) => record.is_template) ?? dnaRecords[0];
+    scripts.set(scriptId, {
+      ...buildScript(scriptId, template.id, theme.idea, "mixed"),
+      audience: { theme: theme.theme, intent: theme.dominant_label, size: theme.size, comments: theme.examples },
+    });
     return startJob("scripts.generate", JOB_DURATION_MS.script, { script_id: scriptId });
   }),
 

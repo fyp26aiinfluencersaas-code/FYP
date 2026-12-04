@@ -3,13 +3,19 @@ from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints
 
-from ml.scripts.schema import TOPIC_MAX_LENGTH, Angle, ScriptBeat, ScriptLanguage
+from ml.scripts.schema import TOPIC_MAX_LENGTH, Angle, AudienceBrief, ScriptBeat, ScriptLanguage
 
 
 class GenerateScriptRequest(BaseModel):
     template_id: UUID
     topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=TOPIC_MAX_LENGTH)]
     language: ScriptLanguage
+
+
+class ScriptFromThemeRequest(BaseModel):
+    """Everything else comes from the theme: topic, language, and the comments the script answers."""
+
+    theme_id: UUID
 
 
 class ScoreFactor(BaseModel):
@@ -35,6 +41,8 @@ class ScriptOut(BaseModel):
     angles: list[Angle]
     body: list[ScriptBeat]
     model_version: str
+    # The comment theme the script answers, when it was started from one.
+    audience: AudienceBrief | None = None
 
 
 class GenerateResult(BaseModel):

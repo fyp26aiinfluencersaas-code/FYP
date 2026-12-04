@@ -15,6 +15,7 @@ import type {
   CreateExperimentRequest,
   Experiment,
   GenerateScriptRequest,
+  ScriptFromThemeRequest,
   InstagramAuthorizeUrl,
   InstagramCallback,
   InstagramConnected,
@@ -190,6 +191,11 @@ export function useStartJob<TInput>(path: string) {
 
 export function useGenerateScript() {
   return useStartJob<GenerateScriptRequest>("/scripts/generate");
+}
+
+/** One click from a comment theme: the server picks the topic, format and language. */
+export function useScriptFromTheme() {
+  return useStartJob<ScriptFromThemeRequest>("/scripts/from-theme");
 }
 
 /** The video id comes from the upload, so it is passed when the edit starts. */

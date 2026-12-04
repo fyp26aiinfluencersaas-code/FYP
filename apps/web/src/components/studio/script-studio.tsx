@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { useDnaRecords, useGenerateScript, useJob, useScript } from "@/lib/api/hooks";
+import { useDnaRecords, useGenerateScript, useJob, useScript, useScriptFromTheme } from "@/lib/api/hooks";
 import type { DnaRecord, GenerateScriptRequest } from "@/lib/api/types";
 import { HOOK_TYPE_LABEL } from "@/lib/utils/labels";
 import { Button } from "@/components/ui/button";
@@ -113,14 +113,26 @@ export function ScriptStudio() {
   const searchParams = useSearchParams();
   const records = useDnaRecords();
   const generate = useGenerateScript();
+  const fromTheme = useScriptFromTheme();
+  // "Script it" on a comment theme starts the job, then opens the studio on it (?job=&theme=).
+  const themeId = searchParams.get("theme");
+  const [jobId, setJobId] = useState<string | null>(searchParams.get("job"));
   const [lastRequest, setLastRequest] = useState<GenerateScriptRequest | null>(null);
 
   function start(request: GenerateScriptRequest) {
     setLastRequest(request);
-    generate.mutate(request);
+    generate.mutate(request, { onSuccess: ({ job_id }) => setJobId(job_id) });
   }
 
-  const jobId = generate.data?.job_id ?? null;
+  function retry() {
+    if (lastRequest) {
+      start(lastRequest);
+    } else if (themeId) {
+      fromTheme.mutate({ theme_id: themeId }, { onSuccess: ({ job_id }) => setJobId(job_id) });
+    }
+  }
+
+  const startError = generate.error ?? fromTheme.error;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[22rem_1fr]">
@@ -145,13 +157,13 @@ export function ScriptStudio() {
       </QueryState>
 
       <div className="min-w-0 space-y-4">
-        {generate.isError && (
+        {startError && (
           <GlassCard>
-            <ErrorState error={generate.error} onRetry={lastRequest ? () => start(lastRequest) : undefined} />
+            <ErrorState error={startError} onRetry={lastRequest || themeId ? retry : undefined} />
           </GlassCard>
         )}
-        {jobId && <GeneratedScript key={jobId} jobId={jobId} onRetry={() => lastRequest && start(lastRequest)} />}
-        {!jobId && !generate.isError && (
+        {jobId && <GeneratedScript key={jobId} jobId={jobId} onRetry={retry} />}
+        {!jobId && !startError && (
           <GlassCard>
             <EmptyState
               icon={PenLine}

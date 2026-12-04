@@ -50,6 +50,8 @@ export type ScoredHook = Schemas["ScoredHook"];
 export type ScriptBeat = Schemas["ScriptBeat"];
 export type Script = Schemas["ScriptOut"];
 export type GenerateScriptRequest = Schemas["GenerateScriptRequest"];
+export type ScriptFromThemeRequest = Schemas["ScriptFromThemeRequest"];
+export type AudienceBrief = Schemas["AudienceBrief"];
 
 export type DnaCluster = Schemas["DnaClusterOut"];
 export type HookScoreRequest = Schemas["HookScoreRequest"];

@@ -1,11 +1,33 @@
 import { ArrowRight, Clapperboard, Lightbulb } from "lucide-react";
 
-import type { Script } from "@/lib/api/types";
+import type { AudienceBrief, Script } from "@/lib/api/types";
+import { COMMENT_LABEL } from "@/lib/utils/labels";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { CardHeader, GlassCard, InsetTile } from "@/components/ui/card";
 
 import { HookScoreCard } from "./hook-score-card";
+
+/** For scripts started from a comment theme: who the script answers. */
+function AudienceCard({ audience }: { audience: AudienceBrief }) {
+  const label = COMMENT_LABEL[audience.intent];
+  return (
+    <GlassCard>
+      <CardHeader
+        title="Answers your comments"
+        description={`Written for ${audience.size} comments about “${audience.theme}”. The topic, tone and language come from them.`}
+        action={<Badge tone={label.tone}>{label.label}</Badge>}
+      />
+      <ul className="flex flex-wrap gap-2">
+        {audience.comments.map((comment) => (
+          <li key={comment} dir="auto" className="rounded-xl border border-edge bg-surface px-3 py-1.5 text-sm text-muted">
+            {comment}
+          </li>
+        ))}
+      </ul>
+    </GlassCard>
+  );
+}
 
 export function ScriptResult({ script }: { script: Script }) {
   // Unscored hooks (no scorer until Phase 2) keep the order the model wrote them in.
@@ -13,6 +35,7 @@ export function ScriptResult({ script }: { script: Script }) {
 
   return (
     <>
+      {script.audience && <AudienceCard audience={script.audience} />}
       <GlassCard>
         <CardHeader
           title="5 hooks, scored"
